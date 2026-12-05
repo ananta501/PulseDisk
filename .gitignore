@@ -1,0 +1,17 @@
+# SwiftPM & Xcode build artifacts
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/project.xcworkspace/
+*.xcodeproj/xcuserdata/
+
+# Packaged binaries & archives
+*.app/
+dist/
+*.dmg
+*.zip
+
+# macOS & local scratch
+.DS_Store
+.tavily/
+*~

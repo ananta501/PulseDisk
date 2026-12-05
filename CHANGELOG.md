@@ -2,11 +2,14 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- **100% Built-In `smartmontools 7.5` Engine**: Compiled `smartctl 7.5` (`760 KB`) and `drivedb.h` (`255 KB`) from verified upstream source with `-arch arm64 -mmacosx-version-min=13.0` (`minos 13.0`, zero Homebrew dylib dependencies) and embedded both inside `PulseDisk.app/Contents/Resources/`, eliminating any user Homebrew or Terminal install step.
+- **Full Apple Silicon M-Series (`M1`–`M5`) SoC Detection & Targeting**: Added `machdep.cpu.brand_string`, CPU core count, and macOS version telemetry to `CPulseDiskBridge`, enforcing `arm64-apple-macosx13.0` across all Mach-O slices so every M1, M2, M3, M4, and M5 Mac runs `PulseDisk.app` natively.
+- **Complete GNU GPL-3.0-or-later & Section 6 Source Compliance**: Upgraded repository license to verbatim FSF `GPL-3.0-or-later`, added `COMPLIANCE_AND_SAFETY.md`, `SECURITY.md`, `Licenses/THIRD_PARTY_NOTICES.md`, and bundled upstream `smartmontools-7.5` notices + complete `smartmontools-7.5.tar.gz` source archive.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added
-- **Dual Read-Only S.M.A.R.T. Collector**: Native Apple `IOKit` (`IONVMeSMARTInterface` + `IOBlockStorageDriver`) paired with optional `smartmontools` (`smartctl --json=c`) whole-disk read-only runner and USB-NVMe/SATA bridge ladder.
-- **Created Tech SSD Lifespan Trajectory Engine**: Interactive 3-model calculator (`SMART % Used Curve`, `Lifetime Average GB/day`, and `Boot Session / Per-SSD Snapshot Delta GB/day`) plus 2 PB+ real-world flash endurance horizon and built-in video benchmark profiles.
-- **DriveDx-Inspired 4-Tier Early Warning Diagnostics**: `OK (Verified)`, `Warning`, `Failing (Pre-Fail)`, and `Failed` health evaluation, 3 circular gauges, plain-English indicator explainer, APFS free-space write-amplification guard, and USB bridge completeness separation.
-- **Top Running App Disk Writers & Unified RAM Swap Correlator**: Native Darwin `libproc` (`proc_pid_rusage`) per-process bytes written leaderboard and `sysctl vm.swapusage` inspector.
-- **Wnapper-Style 3-Zone Frosted Atelier UI & Menu Bar Monitor**: `Auto` / `Light` / `Dark` Liquid Glass UI, `⌘I` pasted `smartctl` report decoder, 2x Retina serial-redacted PNG Health Card drag/copy/save, Markdown report export, and live macOS Menu Bar readout.
+- Initial release of `PulseDisk` featuring read-only Apple `IOKit` + `smartctl --json=c` S.M.A.R.T. diagnostics, Created Tech 3-model SSD lifespan trajectory calculator, DriveDx-inspired 4-tier health gauges, `libproc` per-app disk write leaderboard, Wnapper-styled 3-Zone Frosted Atelier UI, 2x Retina redacted Health Card export, and persistent Menu Bar monitor.

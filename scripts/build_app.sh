@@ -4,20 +4,39 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT_DIR="$(pwd)"
 APP_NAME="PulseDisk"
-VERSION="1.0.0"
+VERSION="1.1.0"
 APP_BUNDLE="${ROOT_DIR}/${APP_NAME}.app"
 
-echo "==> Building ${APP_NAME} (Release via SwiftPM)..."
-swift build --disable-sandbox -c release --product "${APP_NAME}"
-BIN_PATH="$(swift build --disable-sandbox -c release --show-bin-path)/${APP_NAME}"
+echo "==> Building ${APP_NAME} v${VERSION} (Release arm64-apple-macosx13.0 for M1–M5 Macs)..."
+swift build --disable-sandbox -c release \
+    --arch arm64 \
+    -Xcc -mmacosx-version-min=13.0 \
+    -Xswiftc -target -Xswiftc arm64-apple-macosx13.0 \
+    --product "${APP_NAME}"
 
-echo "==> Creating ${APP_NAME}.app bundle structure..."
+BIN_PATH="$(swift build --disable-sandbox -c release --arch arm64 --show-bin-path)/${APP_NAME}"
+
+echo "==> Creating self-contained ${APP_NAME}.app bundle structure..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
-mkdir -p "${APP_BUNDLE}/Contents/Resources"
+mkdir -p "${APP_BUNDLE}/Contents/Resources/bin"
+mkdir -p "${APP_BUNDLE}/Contents/Resources/share/smartmontools"
+mkdir -p "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5"
 
 cp "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+
+echo "==> Embedding portable arm64 smartctl 7.5 + drivedb.h + GPL notices inside ${APP_NAME}.app..."
+cp "${ROOT_DIR}/Vendor/smartmontools/bin/smartctl" "${APP_BUNDLE}/Contents/Resources/bin/smartctl"
+chmod +x "${APP_BUNDLE}/Contents/Resources/bin/smartctl"
+cp "${ROOT_DIR}/Vendor/smartmontools/share/drivedb.h" "${APP_BUNDLE}/Contents/Resources/share/smartmontools/drivedb.h"
+
+cp "${ROOT_DIR}/LICENSE" "${APP_BUNDLE}/Contents/Resources/Licenses/PULSEDISK-GPL-3.0.txt"
+cp "${ROOT_DIR}/COMPLIANCE_AND_SAFETY.md" "${APP_BUNDLE}/Contents/Resources/Licenses/COMPLIANCE_AND_SAFETY.md"
+cp "${ROOT_DIR}/Licenses/THIRD_PARTY_NOTICES.md" "${APP_BUNDLE}/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
+cp "${ROOT_DIR}/Licenses/smartmontools-7.5/COPYING" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/COPYING"
+cp "${ROOT_DIR}/Licenses/smartmontools-7.5/AUTHORS" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/AUTHORS"
+cp "${ROOT_DIR}/Licenses/smartmontools-7.5/README" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/README"
 
 echo "==> Generating custom macOS AppIcon.icns..."
 cat > /tmp/pulsedisk_gen_icon.swift << 'EOF'
@@ -60,7 +79,6 @@ func renderIconPNG(px: Int) -> Data {
         options: []
     )
 
-    // White SSD enclosure card
     let cardW = rect.width * 0.62
     let cardH = rect.height * 0.68
     let cardRect = CGRect(
@@ -76,7 +94,6 @@ func renderIconPNG(px: Int) -> Data {
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Coral ECG health pulse line across SSD card
     ctx.saveGState()
     ctx.setStrokeColor(NSColor(srgbRed: 0.98, green: 0.18, blue: 0.28, alpha: 1.0).cgColor)
     ctx.setLineWidth(max(2.0, s * 0.042))
@@ -92,7 +109,6 @@ func renderIconPNG(px: Int) -> Data {
     ctx.addLine(to: CGPoint(x: cardRect.minX + cardW * 0.85, y: yMid))
     ctx.strokePath()
 
-    // Status LED dot
     let ledSize = max(3.0, s * 0.048)
     ctx.setFillColor(NSColor(srgbRed: 0.13, green: 0.79, blue: 0.47, alpha: 1.0).cgColor)
     ctx.fillEllipse(in: CGRect(x: cardRect.maxX - cardW * 0.24, y: cardRect.minY + cardH * 0.13, width: ledSize, height: ledSize))
@@ -154,13 +170,17 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>100</string>
+    <string>110</string>
     <key>NSHumanReadableCopyright</key>
-    <string>PulseDisk v1.0.0 — 100% Free &amp; Strictly Read-Only SSD Monitor</string>
+    <string>PulseDisk v1.1.0 — Free &amp; Open Source (GPL-3.0-or-later) · Read-Only M-Series SSD Monitor</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
+    <key>LSArchitecturePriority</key>
+    <array>
+        <string>arm64</string>
+    </array>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
@@ -172,15 +192,24 @@ PLIST
 codesign --force --deep --sign - "${APP_BUNDLE}" 2>/dev/null || true
 
 mkdir -p "${ROOT_DIR}/dist"
-RELEASE_ZIP="${ROOT_DIR}/dist/${APP_NAME}-${VERSION}-macOS.zip"
+rm -f "${ROOT_DIR}/dist/${APP_NAME}-1.0.0-macOS.zip"
+STAGE_DIR="/tmp/pulsedisk-release-stage"
+rm -rf "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon"
+cp -R "${APP_BUNDLE}" "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon/"
+cp "${ROOT_DIR}/README.md" "${ROOT_DIR}/LICENSE" "${ROOT_DIR}/COMPLIANCE_AND_SAFETY.md" "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon/"
+cp -R "${ROOT_DIR}/Licenses" "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon/Licenses"
+
+RELEASE_ZIP="${ROOT_DIR}/dist/${APP_NAME}-${VERSION}-AppleSilicon-macOS.zip"
 rm -f "${RELEASE_ZIP}"
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "${RELEASE_ZIP}"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon" "${RELEASE_ZIP}"
+rm -rf "${STAGE_DIR}"
 
 (
     cd "${ROOT_DIR}/dist"
-    shasum -a 256 "${APP_NAME}-${VERSION}-macOS.zip" > SHA256SUMS.txt
+    shasum -a 256 "${APP_NAME}-${VERSION}-AppleSilicon-macOS.zip" > SHA256SUMS.txt
 )
 
-echo "==> Successfully built ${APP_BUNDLE} (v${VERSION})"
-echo "==> Packaged distributable archive: ${RELEASE_ZIP}"
+echo "==> Successfully built self-contained ${APP_BUNDLE} (v${VERSION} · arm64 M1–M5)"
+echo "==> Packaged GPL-compliant archive: ${RELEASE_ZIP}"
 echo "==> Wrote checksum manifest: ${ROOT_DIR}/dist/SHA256SUMS.txt"

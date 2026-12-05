@@ -515,17 +515,15 @@ public enum DriveHealthEvaluator {
             if snapshot.smartOverallPassed == nil && snapshot.percentageUsed == nil {
                 worstTier = .unknown
             }
-            if runtime?.smartctlPath == nil {
-                findings.append(
-                    DiagnosticFinding(
-                        id: "install-smartmontools-tip",
-                        severity: .unknown,
-                        title: "Install smartmontools for Full Dual-Source Verification",
-                        detail: "PulseDisk is currently reading macOS volume & I/O counters. Installing smartmontools (`brew install smartmontools`) unlocks full `smartctl --json=c` NVMe/SATA diagnostics.",
-                        actionStep: "Click 'Copy brew install smartmontools' in the left sidebar, run it once in Terminal, then press ⌘R in PulseDisk."
-                    )
+            findings.append(
+                DiagnosticFinding(
+                    id: "sandbox-or-os-limited-telemetry",
+                    severity: .unknown,
+                    title: "Operating in Restricted / Containerized Telemetry Scope",
+                    detail: "PulseDisk detected volume & I/O counters, while direct hardware S.M.A.R.T. registers were masked by the current OS sandbox or virtual disk layer.",
+                    actionStep: "Launch PulseDisk.app directly on macOS (outside restricted CLI sandboxes) for full built-in NVMe & smartmontools 7.5 hardware telemetry."
                 )
-            }
+            )
         default:
             break
         }

@@ -62,7 +62,7 @@ struct PulseDiskLeftRail: View {
                 Text("PulseDisk")
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundColor(theme.primaryText)
-                Text("1.0")
+                Text("1.1")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(theme.secondaryText)
             }
@@ -236,47 +236,46 @@ struct PulseDiskLeftRail: View {
         }
     }
 
-    // MARK: - smartmontools Collector Status Card
+    // MARK: - Built-In Dual Engine & Apple Silicon M-Series Status Card
 
     private var smartmontoolsStatusCard: some View {
-        let installedPath = viewModel.runtime?.smartctlPath
+        let rt = viewModel.runtime
+        let hasSmartctl = (rt?.smartctlPath != nil)
+        let isEmbedded = (rt?.isEmbeddedSmartctl == true)
+        let chipText = rt?.chipBrand ?? "Apple Silicon"
+
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Circle()
-                    .fill(installedPath != nil ? theme.emeraldOk : theme.amberWarn)
+                    .fill(hasSmartctl ? theme.emeraldOk : theme.systemBlueAccent)
                     .frame(width: 6.5, height: 6.5)
-                Text(installedPath != nil ? "smartmontools Active" : "IOKit Native Mode")
+                Text(isEmbedded ? "Built-In Engine Active" : (hasSmartctl ? "Dual Engine Active" : "IOKit Native Active"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundColor(theme.primaryText)
             }
 
             Text(
-                installedPath != nil
-                    ? "Dual-verified via `\(installedPath!)` (`--json=c` read-only) + Apple IOKit."
-                    : "Reading Apple IOKit & kernel stats directly. Optional: install `smartmontools` for USB bridge probing."
+                isEmbedded
+                    ? "100% self-contained: embedded `smartctl 7.5` (`arm64` M1–M5) + `drivedb.h` + Apple `IOKit`. Zero setup required."
+                    : "Optimized for Apple Silicon (`arm64` M1–M5) with read-only S.M.A.R.T. & `IOKit` collectors."
             )
             .font(.system(size: 9.8))
             .foregroundColor(theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
 
-            if installedPath == nil {
-                Button {
-                    viewModel.copyBrewInstallSmartmontools()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 9.5, weight: .semibold))
-                        Text("Copy `brew install`")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
+            HStack(spacing: 4) {
+                Image(systemName: "cpu.fill")
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundColor(theme.systemBlueAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4.5)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(theme.subtleTrackFill))
-                }
-                .buttonStyle(.plain)
-                .pointingHandCursor()
+                Text(chipText)
+                    .font(.system(size: 9.8, weight: .semibold, design: .monospaced))
+                    .foregroundColor(theme.primaryText)
+                    .lineLimit(1)
             }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(theme.subtleTrackFill))
         }
         .padding(9)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.flatCardFill))

@@ -35,8 +35,14 @@ public struct ValidatedSmartctlCommand: Equatable, Sendable {
     public let arguments: [String]
 }
 
+public struct ResolvedSmartctlInstallation: Equatable, Sendable {
+    public let executablePath: String
+    public let drivedbPath: String?
+    public let isEmbeddedInApp: Bool
+}
+
 public enum SmartctlReadOnlyPolicy {
-    public static let trustedSearchPaths: [String] = [
+    public static let systemFallbackSearchPaths: [String] = [
         "/opt/homebrew/bin/smartctl",
         "/opt/homebrew/sbin/smartctl",
         "/usr/local/sbin/smartctl",
@@ -51,23 +57,61 @@ public enum SmartctlReadOnlyPolicy {
         "-i",
         "-H",
         "-A",
-        "-d"
+        "-d",
+        "-B"
     ]
 
     private static let allowedBridgeValues: Set<String> = Set(
         SmartctlBridgeMode.allCases.filter { $0 != .auto }.map(\.rawValue)
     )
 
-    public static func locateInstalledSmartctl(bundleResourceBin: String? = nil) -> String? {
-        var candidates = trustedSearchPaths
-        if let bundled = bundleResourceBin {
-            candidates.insert(bundled, at: 0)
-        }
+    /// Resolves the built-in `PulseDisk.app/Contents/Resources/bin/smartctl` (or repo `Vendor/smartmontools/bin/smartctl`)
+    /// FIRST so PulseDisk is 100% self-contained on every Apple Silicon M1-M5 Mac without requiring Homebrew!
+    public static func locateSmartctlInstallation(bundleResourceURL: URL? = Bundle.main.resourceURL) -> ResolvedSmartctlInstallation? {
         let fm = FileManager.default
-        for path in candidates where fm.isExecutableFile(atPath: path) {
-            return path
+
+        // 1. Inside packaged PulseDisk.app/Contents/Resources/
+        if let resURL = bundleResourceURL {
+            let bundledBin = resURL.appendingPathComponent("bin/smartctl").path
+            let bundledDB = resURL.appendingPathComponent("share/smartmontools/drivedb.h").path
+            if fm.isExecutableFile(atPath: bundledBin) {
+                return ResolvedSmartctlInstallation(
+                    executablePath: bundledBin,
+                    drivedbPath: fm.fileExists(atPath: bundledDB) ? bundledDB : nil,
+                    isEmbeddedInApp: true
+                )
+            }
+        }
+
+        // 2. Repo-local Vendor/smartmontools/ during SwiftPM CLI / SelfTest runs
+        let cwd = URL(fileURLWithPath: fm.currentDirectoryPath)
+        let vendorBin = cwd.appendingPathComponent("Vendor/smartmontools/bin/smartctl").path
+        let vendorDB = cwd.appendingPathComponent("Vendor/smartmontools/share/drivedb.h").path
+        if fm.isExecutableFile(atPath: vendorBin) {
+            return ResolvedSmartctlInstallation(
+                executablePath: vendorBin,
+                drivedbPath: fm.fileExists(atPath: vendorDB) ? vendorDB : nil,
+                isEmbeddedInApp: true
+            )
+        }
+
+        // 3. System fallback paths if running standalone library outside bundle
+        for path in systemFallbackSearchPaths where fm.isExecutableFile(atPath: path) {
+            let brewDB = "/opt/homebrew/share/smartmontools/drivedb.h"
+            return ResolvedSmartctlInstallation(
+                executablePath: path,
+                drivedbPath: fm.fileExists(atPath: brewDB) ? brewDB : nil,
+                isEmbeddedInApp: false
+            )
         }
         return nil
+    }
+
+    public static func locateInstalledSmartctl(bundleResourceBin: String? = nil) -> String? {
+        if let explicit = bundleResourceBin, FileManager.default.isExecutableFile(atPath: explicit) {
+            return explicit
+        }
+        return locateSmartctlInstallation()?.executablePath
     }
 
     public static func normalizeWholeDiskNode(_ raw: String) -> String? {
@@ -92,7 +136,8 @@ public enum SmartctlReadOnlyPolicy {
     public static func buildReadOnlyCommand(
         executablePath: String,
         diskNode: String,
-        bridge: SmartctlBridgeMode = .auto
+        bridge: SmartctlBridgeMode = .auto,
+        drivedbPath: String? = nil
     ) throws -> ValidatedSmartctlCommand {
         let url = URL(fileURLWithPath: executablePath)
         guard url.lastPathComponent == "smartctl" else {
@@ -103,7 +148,11 @@ public enum SmartctlReadOnlyPolicy {
             throw SmartctlPolicyError.invalidWholeDiskNode(diskNode)
         }
 
-        var args: [String] = ["--json=c", "-a"]
+        var args: [String] = ["--json=c"]
+        if let db = drivedbPath, db.hasSuffix("drivedb.h"), FileManager.default.fileExists(atPath: db) {
+            args.append(contentsOf: ["-B", db])
+        }
+        args.append("-a")
         if bridge != .auto {
             args.append(contentsOf: ["-d", bridge.rawValue])
         }
@@ -136,6 +185,18 @@ public enum SmartctlReadOnlyPolicy {
                 let bridge = arguments[idx + 1]
                 guard allowedBridgeValues.contains(bridge) else {
                     throw SmartctlPolicyError.forbiddenWriteOrTestFlag("-d \(bridge)")
+                }
+                idx += 2
+                continue
+            }
+
+            if token == "-B" {
+                guard idx + 1 < arguments.count else {
+                    throw SmartctlPolicyError.forbiddenWriteOrTestFlag("-B <missing>")
+                }
+                let dbPath = arguments[idx + 1]
+                guard dbPath.hasSuffix("drivedb.h"), !dbPath.contains("..") else {
+                    throw SmartctlPolicyError.forbiddenWriteOrTestFlag("-B \(dbPath)")
                 }
                 idx += 2
                 continue
@@ -489,8 +550,13 @@ public enum SmartctlOutputParser {
 
 public enum SmartctlReadOnlyRunner {
     /// Walks the read-only bridge probe ladder (`auto` -> `nvme` -> `sat` -> `sat,16` -> `sntjmicron` -> `sntasmedia` -> `sntrealtek`)
-    /// so cooperative USB-NVMe/SATA enclosures unlock without kernel extensions.
-    public static func queryDiskReadOnly(executablePath: String, bsdName: String, isInternal: Bool) -> ParsedSmartctlReport? {
+    /// using the embedded `smartctl` + `drivedb.h` so cooperative USB-NVMe/SATA enclosures unlock with zero external dependencies.
+    public static func queryDiskReadOnly(
+        executablePath: String,
+        drivedbPath: String? = nil,
+        bsdName: String,
+        isInternal: Bool
+    ) -> ParsedSmartctlReport? {
         let ladder: [SmartctlBridgeMode] = isInternal
             ? [.auto, .nvme]
             : [.auto, .nvme, .sat, .sat16, .sntjmicron, .sntasmedia, .sntrealtek]
@@ -500,7 +566,8 @@ public enum SmartctlReadOnlyRunner {
             guard let cmd = try? SmartctlReadOnlyPolicy.buildReadOnlyCommand(
                 executablePath: executablePath,
                 diskNode: bsdName,
-                bridge: mode
+                bridge: mode,
+                drivedbPath: drivedbPath
             ) else {
                 continue
             }

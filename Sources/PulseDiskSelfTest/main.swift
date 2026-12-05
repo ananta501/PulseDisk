@@ -208,11 +208,25 @@ struct PulseDiskSelfTest {
         expect(loaded.first?.redactedSerial(hideSerial: true) == "••••••••9876", "Redacts hardware serial number leaving only last 4 chars")
     }
 
-    // 6. Live Read-Only macOS Telemetry Smoke Test
+    // 6. Live Read-Only macOS Telemetry & Embedded M-Series Engine
     private static func testLiveReadOnlySystemTelemetry() {
-        print("\n-- Gate 6: Live Read-Only macOS System Telemetry --")
+        print("\n-- Gate 6: Live Read-Only macOS System Telemetry & Embedded smartctl --")
+        let install = SmartctlReadOnlyPolicy.locateSmartctlInstallation()
+        expect(install?.isEmbeddedInApp == true, "Resolves embedded smartctl 7.5 binary automatically without Homebrew")
+        expect(install?.drivedbPath != nil, "Resolves embedded drivedb.h database automatically")
+        if let inst = install, let db = inst.drivedbPath {
+            let cmd = try? SmartctlReadOnlyPolicy.buildReadOnlyCommand(
+                executablePath: inst.executablePath,
+                diskNode: "disk0",
+                bridge: .nvme,
+                drivedbPath: db
+            )
+            expect(cmd?.arguments.contains("-B") == true, "Passes verified embedded -B drivedb.h flag cleanly")
+        }
+
         let bundle = MacSystemTelemetryCollector.collectAllReadOnly(includeReferenceProfiles: true)
         expect(!bundle.drives.isEmpty, "Enumerates at least primary internal Mac drive + reference profiles")
+        expect(!bundle.runtime.chipBrand.isEmpty, "Detects Apple Silicon SoC (\(bundle.runtime.chipBrand), \(bundle.runtime.cpuCoreCount) cores)")
         expect(bundle.runtime.uptimeSeconds > 0, "Reads Darwin sysctl kern.boottime uptime (\(bundle.runtime.formattedUptime))")
         expect(bundle.runtime.physicalRAMBytes > 0, "Reads physical unified RAM (\(StorageFormatter.bytes(bundle.runtime.physicalRAMBytes, decimals: 0)))")
 

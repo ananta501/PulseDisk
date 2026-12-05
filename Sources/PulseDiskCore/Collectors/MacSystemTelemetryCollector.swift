@@ -20,9 +20,10 @@ public enum MacSystemTelemetryCollector {
         previousSnapshotsByIdentity: [String: DriveSnapshot] = [:],
         includeReferenceProfiles: Bool = false
     ) -> CollectedTelemetryBundle {
-        let smartctlPath = SmartctlReadOnlyPolicy.locateInstalledSmartctl()
+        let smartctlInstall = SmartctlReadOnlyPolicy.locateSmartctlInstallation()
+        let smartctlPath = smartctlInstall?.executablePath
 
-        // 1. System boot time, unified RAM, and swap usage
+        // 1. System boot time, M-series chip brand, unified RAM, and swap usage
         var sysRec = PDSystemTelemetry()
         _ = pd_read_system_boot_and_swap(&sysRec)
         let now = Date()
@@ -54,6 +55,9 @@ public enum MacSystemTelemetryCollector {
             )
         }
 
+        let chipBrand = nonEmpty(cString(sysRec.chip_brand)) ?? "Apple Silicon (arm64)"
+        let osVer = nonEmpty(cString(sysRec.macos_version)) ?? ""
+
         let runtime = SystemRuntimeSummary(
             bootDate: bootDate,
             uptimeSeconds: uptimeSeconds,
@@ -64,7 +68,12 @@ public enum MacSystemTelemetryCollector {
             swapEncrypted: sysRec.swap_encrypted,
             sumProcessBytesWritten: sumProcWritten,
             sumProcessBytesRead: sumProcRead,
-            smartctlPath: smartctlPath
+            smartctlPath: smartctlPath,
+            drivedbPath: smartctlInstall?.drivedbPath,
+            isEmbeddedSmartctl: smartctlInstall?.isEmbeddedInApp ?? false,
+            chipBrand: chipBrand,
+            cpuCoreCount: max(1, Int(sysRec.cpu_core_count)),
+            macOSVersion: osVer
         )
 
         // 3. APFS root & mounted external volume capacities via URLResourceValues (strictly read-only)
@@ -111,6 +120,7 @@ public enum MacSystemTelemetryCollector {
                 guard let bin = smartctlPath else { return nil }
                 return SmartctlReadOnlyRunner.queryDiskReadOnly(
                     executablePath: bin,
+                    drivedbPath: smartctlInstall?.drivedbPath,
                     bsdName: bsd,
                     isInternal: rec.is_internal
                 )

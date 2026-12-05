@@ -46,6 +46,8 @@ typedef struct PDSystemTelemetry {
     uint64_t swap_used_bytes;
     uint64_t swap_free_bytes;
     bool swap_encrypted;
+    bool is_rosetta_translated;
+    bool is_arm64_native;
     int32_t cpu_core_count;
     char chip_brand[96];
     char macos_version[32];

@@ -52,10 +52,36 @@ Inspired by Created Tech's macOS SSD endurance methodology, PulseDisk calculates
 - **Per-Process Disk Write Leaderboard:** Queries Darwin `libproc` (`proc_pid_rusage`) to show which running apps wrote the most gigabytes since boot without opening Activity Monitor.
 - **Unified RAM & Swap Pressure Card:** Reads physical unified memory (`8 GB` – `128 GB+`) and live `vm.swapusage` to show if memory swap is driving SSD writes.
 
-### 5. Wnapper-Style 3-Zone Frosted Atelier UI, Redacted Health Cards & Menu Bar Monitor
+### 5. Wnapper-Style 3-Zone Frosted Atelier UI, Redacted Health Cards & Opt-In Top Bar Widget
 - **3-Zone Frosted Atelier (`Auto` / `Light` / `Dark`):** Frosted left navigation rail, calm unified top header with specular Liquid Glass islands, and a flat right inspector sheet.
 - **Privacy-Safe Shareable Cards (`⌘C`, `⇧⌘S`, `Drag Card`):** Exports a crisp `2x` Retina PNG Health Card or Markdown report (`⇧⌘C`, `⌘E`) with **hardware serial numbers redacted by default (`••••••••XXXX`)**.
-- **Persistent macOS Menu Bar Monitor:** Closing the window (`⌘W`) keeps PulseDisk alive quietly in the menu bar (`⌘Q` quits) with live `Health %`, `Life Left %`, `Daily GB/d`, or `Temp °C` readouts.
+- **Opt-In `Stats`-Style Mac Top Bar Widget & Live Popover (*Disabled by Default*):**
+  - Clean by default: PulseDisk **never** places an uninvited icon in your macOS menu bar on first launch, and exits with zero background processes when closed.
+  - Enable anytime in **Settings (`⌘,`)** or the Right Inspector Sheet to mount a crisp 2-line stacked menu-bar readout (`SSD / 93%`, `SSD / 56%`, `NAND / 34°C`, `WRITE / 18G/d`, or `Dual: SSD + Temp`) with a 1-click dark telemetry & progress-bar popover!
+- **Comprehensive 4-Tab About, Compatibility & Force-Install Guide (`⌘,`):** Includes live M-series SoC / Rosetta / AppTranslocation checks, first-launch Gatekeeper `Open Anyway` + `SHA-256` verification steps, and 1-click access to bundled `GPL-3.0` & `smartmontools` notices.
+
+---
+
+## First-Launch Gatekeeper & Force-Install Behavior
+
+### Opening an Ad-Hoc Signed Free Open-Source `.app` on macOS
+Because PulseDisk is **100% free community software** (not monetized to fund a commercial Apple Developer ID subscription), macOS attaches a `com.apple.quarantine` attribute to downloaded `.zip` archives and asks for confirmation on first launch:
+1. **Verify integrity first:**
+   ```bash
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+2. **Move to `/Applications` before opening** (prevents macOS from sandboxing the app inside a temporary `/AppTranslocation/` path):
+   ```bash
+   cp -R ./PulseDisk.app /Applications/
+   ```
+3. **Allow launch** via **System Settings → Privacy & Security → Open Anyway**, or remove the quarantine attribute directly:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/PulseDisk.app
+   ```
+
+### What Happens If Force-Installed on Unsupported Environments?
+- **Rosetta 2 / Non-M-Series Macs:** PulseDisk and its embedded `smartctl 7.5` binary target native **Apple Silicon M1–M5 (`arm64`, `macOS 13.0+`)**. If force-launched under Rosetta translation or copied onto unsupported hardware, PulseDisk detects `sysctl.proc_translated` / `hw.optional.arm64`, displays an explicit compatibility advisory banner, and **fails closed in 100% read-only fallback mode** without crashing or touching your drive.
+- **AppTranslocation / Quarantine Detection:** Automatically notifies you in-app if launched directly from a quarantined `Downloads` or `.dmg` mount with 1-click copyable cleanup instructions.
 
 ---
 

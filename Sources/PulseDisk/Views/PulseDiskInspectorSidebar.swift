@@ -254,16 +254,51 @@ struct PulseDiskInspectorSidebar: View {
         }
     }
 
-    // MARK: - 4. Privacy & Menu Bar Preferences
+    // MARK: - 4. Privacy & Mac Top Bar Widget Preferences
 
     private var privacyAndMenuBarSection: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("PRIVACY & MENU BAR")
+            Text("TOP BAR WIDGET & PRIVACY")
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(0.5)
                 .foregroundColor(theme.sectionHeaderText)
 
             VStack(spacing: 8) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Mac Top Bar Widget")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(theme.primaryText)
+                        Text(viewModel.preferences.enableTopBarWidget ? "Active in macOS menu bar" : "Disabled by default")
+                            .font(.system(size: 9.8))
+                            .foregroundColor(viewModel.preferences.enableTopBarWidget ? theme.emeraldOk : theme.secondaryText)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $viewModel.preferences.enableTopBarWidget)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+
+                if viewModel.preferences.enableTopBarWidget {
+                    HStack {
+                        Text("Widget Metric")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(theme.secondaryText)
+                        Spacer()
+                        Picker("", selection: $viewModel.preferences.menuBarMetric) {
+                            ForEach(MenuBarMetricStyle.allCases) { style in
+                                Text(style.rawValue).tag(style)
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .frame(width: 132)
+                    }
+                }
+
+                Rectangle().fill(theme.hairline).frame(height: 1)
+
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Redact Serial Numbers")
@@ -291,23 +326,6 @@ struct PulseDiskInspectorSidebar: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
-                }
-
-                Rectangle().fill(theme.hairline).frame(height: 1)
-
-                HStack {
-                    Text("Menu Bar Readout")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(theme.primaryText)
-                    Spacer()
-                    Picker("", selection: $viewModel.preferences.menuBarMetric) {
-                        ForEach(MenuBarMetricStyle.allCases) { style in
-                            Text(style.rawValue).tag(style)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 112)
                 }
             }
             .padding(10)

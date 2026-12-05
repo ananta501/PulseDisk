@@ -375,6 +375,24 @@ bool pd_read_system_boot_and_swap(PDSystemTelemetry *out_telemetry) {
     size_t os_size = sizeof(out_telemetry->macos_version) - 1;
     sysctlbyname("kern.osproductversion", out_telemetry->macos_version, &os_size, NULL, 0);
 
+    int translated = 0;
+    size_t trans_size = sizeof(translated);
+    if (sysctlbyname("sysctl.proc_translated", &translated, &trans_size, NULL, 0) == 0) {
+        out_telemetry->is_rosetta_translated = (translated == 1);
+    }
+
+    int arm64_cap = 0;
+    size_t arm64_size = sizeof(arm64_cap);
+    if (sysctlbyname("hw.optional.arm64", &arm64_cap, &arm64_size, NULL, 0) == 0) {
+        out_telemetry->is_arm64_native = (arm64_cap == 1) && !out_telemetry->is_rosetta_translated;
+    } else {
+#if defined(__arm64__) || defined(__aarch64__)
+        out_telemetry->is_arm64_native = !out_telemetry->is_rosetta_translated;
+#else
+        out_telemetry->is_arm64_native = false;
+#endif
+    }
+
     return out_telemetry->boot_epoch_seconds > 0;
 }
 

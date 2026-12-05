@@ -30,7 +30,7 @@ struct PulseDiskMainView: View {
             SmartctlImportSheet(viewModel: viewModel, theme: theme)
         }
         .sheet(isPresented: $viewModel.isShowingSettingsSheet) {
-            PulseDiskSettingsSheet(viewModel: viewModel, theme: theme)
+            PulseDiskSettingsAndAboutSheet(viewModel: viewModel, theme: theme)
         }
     }
 
@@ -160,6 +160,40 @@ struct PulseDiskMainView: View {
             if let drive = viewModel.selectedDrive {
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 14) {
+                        if let rt = viewModel.runtime {
+                            ForEach(rt.installationAdvisories.filter(\.isWarning)) { adv in
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: "exclamationmark.shield.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundColor(theme.amberWarn)
+                                        .padding(.top, 1)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(adv.title)
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundColor(theme.primaryText)
+                                        Text(adv.explanation)
+                                            .font(.system(size: 11))
+                                            .foregroundColor(theme.secondaryText)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    Spacer()
+                                    Button("Install Guide") {
+                                        viewModel.openSettings(tab: .forceInstallGuide)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(theme.systemBlueAccent)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(theme.systemBlueAccent.opacity(0.14)))
+                                    .pointingHandCursor()
+                                }
+                                .padding(12)
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.elevatedCardFill))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.amberWarn.opacity(0.35), lineWidth: 1))
+                            }
+                        }
+
                         driveIdentityHeroBanner(drive: drive, theme: theme)
 
                         switch viewModel.activeSection {
@@ -981,56 +1015,5 @@ private struct SmartctlImportSheet: View {
         }
         .padding(20)
         .frame(width: 620, height: 400)
-    }
-}
-
-// MARK: - Sheet: Settings & Safety Overview (`⌘,`)
-
-private struct PulseDiskSettingsSheet: View {
-    @ObservedObject var viewModel: PulseDiskViewModel
-    let theme: StudioTheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("PulseDisk Preferences, License & Safety")
-                    .font(.system(size: 15, weight: .bold))
-                Spacer()
-                Text("v1.1.0 · Free & Open Source (GPL-3.0)")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundColor(.secondary)
-            }
-
-            GroupBox("Appearance & Privacy") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Picker("Appearance Theme:", selection: $viewModel.preferences.themeMode) {
-                        ForEach(AppThemeMode.allCases) { m in
-                            Text(m.menuTitle).tag(m)
-                        }
-                    }
-                    Toggle("Hide hardware serial numbers on screen & exported cards", isOn: $viewModel.preferences.hideSerialNumbers)
-                    Toggle("Show Created Tech video benchmark drives in left sidebar", isOn: $viewModel.preferences.showVideoReferenceProfiles)
-                }
-                .padding(6)
-            }
-
-            GroupBox("Built-In Dual Engine & Strictly Read-Only Safety") {
-                Text("PulseDisk ships 100% self-contained for Apple Silicon M-series Macs (M1–M5, macOS 13.0+) with an embedded arm64 build of `smartmontools 7.5` (`smartctl` + `drivedb.h`) alongside Apple's public `IOKit` NVMe S.M.A.R.T. interface. PulseDisk NEVER writes test files, NEVER runs `-t` self-tests, and NEVER modifies disks. Licensed under GNU GPL-3.0-or-later; independent clean-room project not affiliated with Apple Inc. or BinaryFruit.")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .padding(6)
-            }
-
-            HStack {
-                Spacer()
-                Button("Done") {
-                    viewModel.isShowingSettingsSheet = false
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 520)
     }
 }

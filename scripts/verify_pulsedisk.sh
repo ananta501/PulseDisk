@@ -11,12 +11,13 @@ echo "=================================================================="
 echo "[1/6] Running PulseDiskSelfTest unit, trajectory, embedded-smartctl & safety gates..."
 swift run --disable-sandbox PulseDiskSelfTest
 
-echo "[2/6] Auditing collector sources for forbidden disk-write commands..."
+echo "[2/6] Auditing collector sources for forbidden disk-write commands & default widget policy..."
 if grep -En "diskutil[[:space:]]+(erase|partition|unmount|repair)|fsck|/sbin/newfs" Sources/PulseDiskCore/Collectors/*.swift Sources/CPulseDiskBridge/*.c; then
     echo "FAIL: Forbidden disk-mutating command string detected in collector!"
     exit 1
 fi
-echo "  [PASS] Zero disk-mutating commands in C bridge or Swift collectors"
+grep -q "enableTopBarWidget: Bool = false" Sources/PulseDisk/Models/AppPreferences.swift
+echo "  [PASS] Zero disk-mutating commands & Top Bar Widget verified disabled by default"
 
 echo "[3/6] Building self-contained Release PulseDisk.app (arm64 · minos 13.0)..."
 chmod +x ./scripts/build_app.sh

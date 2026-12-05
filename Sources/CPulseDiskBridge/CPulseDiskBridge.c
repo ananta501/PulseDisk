@@ -360,6 +360,21 @@ bool pd_read_system_boot_and_swap(PDSystemTelemetry *out_telemetry) {
         out_telemetry->swap_encrypted = (swap.xsu_encrypted != 0);
     }
 
+    int ncpu = 0;
+    size_t ncpu_size = sizeof(ncpu);
+    if (sysctlbyname("hw.ncpu", &ncpu, &ncpu_size, NULL, 0) == 0 && ncpu > 0) {
+        out_telemetry->cpu_core_count = (int32_t)ncpu;
+    }
+
+    size_t brand_size = sizeof(out_telemetry->chip_brand) - 1;
+    if (sysctlbyname("machdep.cpu.brand_string", out_telemetry->chip_brand, &brand_size, NULL, 0) != 0
+        || out_telemetry->chip_brand[0] == '\0') {
+        snprintf(out_telemetry->chip_brand, sizeof(out_telemetry->chip_brand), "Apple Silicon (arm64)");
+    }
+
+    size_t os_size = sizeof(out_telemetry->macos_version) - 1;
+    sysctlbyname("kern.osproductversion", out_telemetry->macos_version, &os_size, NULL, 0);
+
     return out_telemetry->boot_epoch_seconds > 0;
 }
 

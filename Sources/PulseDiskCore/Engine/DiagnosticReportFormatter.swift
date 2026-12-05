@@ -55,9 +55,11 @@ public enum DiagnosticReportFormatter {
         }
 
         if let rt = runtime {
-            lines.append("## macOS Session & Memory Context")
+            lines.append("## Apple Silicon & macOS Session Context")
+            lines.append("- **Apple Silicon SoC**: \(rt.chipBrand) (\(rt.cpuCoreCount) cores)\(rt.macOSVersion.isEmpty ? "" : " · macOS \(rt.macOSVersion)")")
+            lines.append("- **Built-In Collector**: \(rt.isEmbeddedSmartctl ? "Embedded smartmontools 7.5 + Apple IOKit" : "Apple IOKit + System smartctl")")
             lines.append("- **Time Since Boot**: \(rt.formattedUptime)")
-            lines.append("- **Unified / Physical RAM**: \(StorageFormatter.bytes(rt.physicalRAMBytes, decimals: 0))")
+            lines.append("- **Unified RAM**: \(StorageFormatter.bytes(rt.physicalRAMBytes, decimals: 0))")
             lines.append("- **Swap Used**: \(StorageFormatter.bytes(rt.swapUsedBytes)) (Total Swap: \(StorageFormatter.bytes(rt.swapTotalBytes)))")
             lines.append("")
         }

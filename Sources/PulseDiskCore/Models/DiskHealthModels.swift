@@ -419,6 +419,11 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
     public let sumProcessBytesWritten: UInt64
     public let sumProcessBytesRead: UInt64
     public let smartctlPath: String?
+    public let drivedbPath: String?
+    public let isEmbeddedSmartctl: Bool
+    public let chipBrand: String
+    public let cpuCoreCount: Int
+    public let macOSVersion: String
 
     public init(
         bootDate: Date,
@@ -430,7 +435,12 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
         swapEncrypted: Bool,
         sumProcessBytesWritten: UInt64,
         sumProcessBytesRead: UInt64,
-        smartctlPath: String?
+        smartctlPath: String?,
+        drivedbPath: String? = nil,
+        isEmbeddedSmartctl: Bool = false,
+        chipBrand: String = "Apple Silicon",
+        cpuCoreCount: Int = 8,
+        macOSVersion: String = ""
     ) {
         self.bootDate = bootDate
         self.uptimeSeconds = max(1, uptimeSeconds)
@@ -442,6 +452,11 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
         self.sumProcessBytesWritten = sumProcessBytesWritten
         self.sumProcessBytesRead = sumProcessBytesRead
         self.smartctlPath = smartctlPath
+        self.drivedbPath = drivedbPath
+        self.isEmbeddedSmartctl = isEmbeddedSmartctl
+        self.chipBrand = chipBrand
+        self.cpuCoreCount = cpuCoreCount
+        self.macOSVersion = macOSVersion
     }
 
     public var uptimeDays: Double {

@@ -669,9 +669,9 @@ struct PulseDiskMainView: View {
             if let rt = viewModel.runtime {
                 HStack(spacing: 12) {
                     horizonCard(
-                        badge: "TIME SINCE BOOT",
+                        badge: "APPLE SILICON & UPTIME",
                         title: rt.formattedUptime,
-                        subtitle: "System boot time via Darwin `kern.boottime` (replaces manual System Report lookup)",
+                        subtitle: "\(rt.chipBrand) (\(rt.cpuCoreCount)-core) · macOS \(rt.macOSVersion.isEmpty ? "arm64" : rt.macOSVersion)",
                         accent: theme.systemBlueAccent,
                         theme: theme
                     )
@@ -993,10 +993,10 @@ private struct PulseDiskSettingsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("PulseDisk Preferences & Read-Only Safety")
+                Text("PulseDisk Preferences, License & Safety")
                     .font(.system(size: 15, weight: .bold))
                 Spacer()
-                Text("v1.0.0 · Free Forever")
+                Text("v1.1.0 · Free & Open Source (GPL-3.0)")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundColor(.secondary)
             }
@@ -1014,9 +1014,9 @@ private struct PulseDiskSettingsSheet: View {
                 .padding(6)
             }
 
-            GroupBox("Strictly Read-Only Hardware Guarantee") {
-                Text("PulseDisk never writes test files to target drives, never invokes SMART self-tests (`-t`), never mounts/unmounts/repairs volumes, and never runs arbitrary shell commands. When `smartmontools` is installed, PulseDisk invokes `smartctl --json=c -a` strictly through an audited whole-disk read-only argument whitelist.")
-                    .font(.system(size: 11.5))
+            GroupBox("Built-In Dual Engine & Strictly Read-Only Safety") {
+                Text("PulseDisk ships 100% self-contained for Apple Silicon M-series Macs (M1–M5, macOS 13.0+) with an embedded arm64 build of `smartmontools 7.5` (`smartctl` + `drivedb.h`) alongside Apple's public `IOKit` NVMe S.M.A.R.T. interface. PulseDisk NEVER writes test files, NEVER runs `-t` self-tests, and NEVER modifies disks. Licensed under GNU GPL-3.0-or-later; independent clean-room project not affiliated with Apple Inc. or BinaryFruit.")
+                    .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .padding(6)
             }

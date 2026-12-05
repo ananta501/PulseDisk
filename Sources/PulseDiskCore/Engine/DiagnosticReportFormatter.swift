@@ -1,0 +1,76 @@
+import Foundation
+
+public enum DiagnosticReportFormatter {
+    public static func makeMarkdownReport(
+        snapshot: DriveSnapshot,
+        projection: LifespanProjection,
+        runtime: SystemRuntimeSummary?,
+        topWriters: [ProcessWriteSummary],
+        redactSerial: Bool = true
+    ) -> String {
+        let iso = ISO8601DateFormatter()
+        var lines: [String] = []
+        lines.append("# PulseDisk S.M.A.R.T. & Lifespan Report")
+        lines.append("")
+        lines.append("- **Drive**: \(snapshot.model) (`\(snapshot.bsdName)`)")
+        lines.append("- **Volume**: \(snapshot.volumeName)")
+        lines.append("- **Serial**: `\(snapshot.redactedSerial(hideSerial: redactSerial))`")
+        lines.append("- **Firmware / Bus**: `\(snapshot.firmware.isEmpty ? "N/A" : snapshot.firmware)` · \(snapshot.interconnect)")
+        lines.append("- **Telemetry Source**: \(snapshot.source.badgeTitle) (\(snapshot.completeness.displayTitle))")
+        lines.append("- **Captured At**: \(iso.string(from: snapshot.capturedAt))")
+        lines.append("")
+        lines.append("## Key Health Ratings (DriveDx-Style Summary)")
+        lines.append("- **Overall Health Status**: **\(snapshot.overallHealthTier.displayTitle)** (\(snapshot.overallHealthRating)%)")
+        if let lifeLeft = snapshot.ssdLifetimeLeftPercent {
+            lines.append("- **SSD Lifetime Left**: **\(lifeLeft)%** (`\(snapshot.lifetimeLevel.displayTitle)`)")
+        } else {
+            lines.append("- **SSD Lifetime Left**: N/A (Wear % not exposed)")
+        }
+        lines.append("- **Thermal & Space Headroom**: **\(snapshot.thermalAndSpaceRating)%** (\(String(format: "%.1f%%", snapshot.freeSpacePercent)) free of \(StorageFormatter.bytes(snapshot.totalCapacityBytes)))")
+        lines.append("")
+        lines.append("## SSD Lifespan Trajectory (Created Tech Methodology)")
+        lines.append("- **Headline**: \(projection.plainHeadline)")
+        lines.append("- **Effective Daily Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)) (\(projection.effectiveBasisLabel))")
+        if let lifeBPD = projection.lifetimeBytesPerDay {
+            lines.append("- **Lifetime Average Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: lifeBPD)) (\(projection.activeDaysSourceLabel))")
+        }
+        if let bootBPD = projection.bootSessionBytesPerDay {
+            lines.append("- **Current Boot Session Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: bootBPD))")
+        }
+        lines.append("- **Projected Annual Writes**: \(StorageFormatter.bytes(projection.annualProjectedWriteBytes))/year")
+        if let ratedRem = projection.ratedRemainingYears {
+            lines.append("- **Time to 100% Rated Wear**: \(StorageFormatter.years(ratedRem))")
+        }
+        lines.append("- **Time to 2 PB+ Real-World Endurance Horizon**: \(StorageFormatter.years(projection.enduranceCeilingRemainingYears))")
+        lines.append("")
+
+        if !snapshot.indicators.isEmpty {
+            lines.append("## S.M.A.R.T. Health Indicators")
+            lines.append("| Indicator | Value | Health | Status |")
+            lines.append("|---|---|---|---|")
+            for ind in snapshot.indicators {
+                lines.append("| \(ind.name) | \(ind.formattedValue) | \(ind.healthScore)% | \(ind.status.shortBadge) |")
+            }
+            lines.append("")
+        }
+
+        if let rt = runtime {
+            lines.append("## macOS Session & Memory Context")
+            lines.append("- **Time Since Boot**: \(rt.formattedUptime)")
+            lines.append("- **Unified / Physical RAM**: \(StorageFormatter.bytes(rt.physicalRAMBytes, decimals: 0))")
+            lines.append("- **Swap Used**: \(StorageFormatter.bytes(rt.swapUsedBytes)) (Total Swap: \(StorageFormatter.bytes(rt.swapTotalBytes)))")
+            lines.append("")
+        }
+
+        if !topWriters.isEmpty {
+            lines.append("## Top Disk Writers (Current Boot Session)")
+            for proc in topWriters.prefix(8) {
+                lines.append("- **\(proc.processName)** (PID \(proc.pid)): \(StorageFormatter.bytes(proc.bytesWritten)) written · \(StorageFormatter.bytes(proc.bytesRead)) read")
+            }
+            lines.append("")
+        }
+
+        lines.append("_Generated locally by PulseDisk (100% Free & Strictly Read-Only SSD Monitor for macOS)._")
+        return lines.joined(separator: "\n")
+    }
+}

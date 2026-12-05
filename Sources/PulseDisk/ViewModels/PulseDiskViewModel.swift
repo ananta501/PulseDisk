@@ -43,6 +43,7 @@ final class PulseDiskViewModel: ObservableObject {
     @Published var isRefreshing: Bool = false
     @Published var statusToast: String? = nil
     @Published var isShowingSettingsSheet: Bool = false
+    @Published var activeSettingsTab: SettingsSheetTab = .generalAndWidget
     @Published var isShowingSmartctlSheet: Bool = false
     @Published var pastedSmartctlText: String = ""
 
@@ -120,33 +121,20 @@ final class PulseDiskViewModel: ObservableObject {
         guard let drive = liveHardwareDrives.first ?? selectedDrive else {
             return ""
         }
-        switch preferences.menuBarMetric {
-        case .healthPercent:
-            return "\(drive.overallHealthRating)%"
-        case .lifetimeLeft:
-            if let left = drive.ssdLifetimeLeftPercent {
-                return "\(left)%"
-            }
-            return "\(drive.overallHealthRating)%"
-        case .dailyWriteRate:
-            let proj = LifespanProjector.project(
-                snapshot: drive,
-                historyForDisk: historySnapshots.filter { $0.diskIdentity == drive.diskIdentity },
-                runtime: runtime
-            )
-            let gb = proj.effectiveBytesPerDay / 1_000_000_000.0
-            return String(format: "%.0fG/d", gb)
-        case .temperature:
-            if let temp = drive.temperatureCelsius {
-                return "\(temp)°C"
-            }
-            return "\(drive.overallHealthRating)%"
-        case .iconOnly:
-            return ""
-        }
+        let cols = TopBarStatusRenderer.columns(
+            style: preferences.menuBarMetric,
+            drive: drive,
+            projection: currentProjection
+        )
+        return cols.map { "\($0.topLabel) \($0.bottomValue)" }.joined(separator: " · ")
     }
 
     // MARK: - Actions (100% Strictly Read-Only)
+
+    func openSettings(tab: SettingsSheetTab = .generalAndWidget) {
+        activeSettingsTab = tab
+        isShowingSettingsSheet = true
+    }
 
     func refreshSystemAppearance() {
         let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])

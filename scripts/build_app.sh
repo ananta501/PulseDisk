@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT_DIR="$(pwd)"
 APP_NAME="PulseDisk"
-VERSION="1.1.0"
+VERSION="1.2.0"
 APP_BUNDLE="${ROOT_DIR}/${APP_NAME}.app"
 
 echo "==> Building ${APP_NAME} v${VERSION} (Release arm64-apple-macosx13.0 for M1–M5 Macs)..."
@@ -170,11 +170,11 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>1.2.0</string>
     <key>CFBundleVersion</key>
-    <string>110</string>
+    <string>120</string>
     <key>NSHumanReadableCopyright</key>
-    <string>PulseDisk v1.1.0 — Free &amp; Open Source (GPL-3.0-or-later) · Read-Only M-Series SSD Monitor</string>
+    <string>PulseDisk v1.2.0 — Free &amp; Open Source (GPL-3.0-or-later) · Read-Only M-Series SSD Monitor</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSArchitecturePriority</key>
@@ -192,7 +192,7 @@ PLIST
 codesign --force --deep --sign - "${APP_BUNDLE}" 2>/dev/null || true
 
 mkdir -p "${ROOT_DIR}/dist"
-rm -f "${ROOT_DIR}/dist/${APP_NAME}-1.0.0-macOS.zip"
+rm -f "${ROOT_DIR}/dist/${APP_NAME}-1.0.0-macOS.zip" "${ROOT_DIR}/dist/${APP_NAME}-1.1.0-AppleSilicon-macOS.zip"
 STAGE_DIR="/tmp/pulsedisk-release-stage"
 rm -rf "${STAGE_DIR}"
 mkdir -p "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon"

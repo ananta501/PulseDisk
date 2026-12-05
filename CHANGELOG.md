@@ -2,6 +2,12 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-06
+
+### Added
+- **Opt-In `Stats`-Style Mac Top Bar Widget & Live Popover (*Disabled by Default*)**: Added crisp 2-line stacked menu-bar readouts (`SSD / %`, `LIFE / %`, `NAND / °C`, `WRITE / G/d`, and `Dual: SSD + Temp`) paired with a dark interactive progress-bar & telemetry popover. Disabled by default so PulseDisk leaves zero menu-bar or background footprint unless explicitly enabled in Settings (`⌘,`) or the Right Sheet.
+- **4-Tab About, M-Series Compatibility & Force-Install Guide (`⌘,`)**: Added rich tabs covering General & Top Bar Widget preview, This Mac runtime compatibility (`Apple M1–M5`, RAM/Swap, embedded engine status), macOS Gatekeeper `Open Anyway` / `xattr` & `SHA-256` verification instructions, Rosetta 2 / `AppTranslocation` fail-safe detection banners, and bundled `GPL-3.0` / `smartmontools` license inspection.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

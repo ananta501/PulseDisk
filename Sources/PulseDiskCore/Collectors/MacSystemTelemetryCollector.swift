@@ -57,6 +57,9 @@ public enum MacSystemTelemetryCollector {
 
         let chipBrand = nonEmpty(cString(sysRec.chip_brand)) ?? "Apple Silicon (arm64)"
         let osVer = nonEmpty(cString(sysRec.macos_version)) ?? ""
+        let bPath = Bundle.main.bundlePath
+        let translocated = bPath.contains("/AppTranslocation/")
+        let inApps = bPath.hasPrefix("/Applications/") || bPath.hasPrefix((NSHomeDirectory() as NSString).appendingPathComponent("Applications"))
 
         let runtime = SystemRuntimeSummary(
             bootDate: bootDate,
@@ -73,7 +76,12 @@ public enum MacSystemTelemetryCollector {
             isEmbeddedSmartctl: smartctlInstall?.isEmbeddedInApp ?? false,
             chipBrand: chipBrand,
             cpuCoreCount: max(1, Int(sysRec.cpu_core_count)),
-            macOSVersion: osVer
+            macOSVersion: osVer,
+            isArm64Native: sysRec.is_arm64_native,
+            isRosettaTranslated: sysRec.is_rosetta_translated,
+            bundlePath: bPath,
+            isAppTranslocated: translocated,
+            isInstalledInApplications: inApps
         )
 
         // 3. APFS root & mounted external volume capacities via URLResourceValues (strictly read-only)

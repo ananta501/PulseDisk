@@ -32,26 +32,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 _ = self?.showMainWindow()
             }
             viewModel?.onAppearanceChanged = { [weak self] in
-                self?.syncWindowAndMenuAppearance()
+                self?.syncWindowAppearance()
             }
             viewModel?.onMenuBarNeedsRefresh = { [weak self] in
-                self?.refreshMenuBarTitle()
+                self?.syncTopBarWidgetVisibilityAndContent()
             }
-            syncWindowAndMenuAppearance()
-            refreshMenuBarTitle()
+            syncWindowAppearance()
+            syncTopBarWidgetVisibilityAndContent()
         }
     }
 
     private weak var mainWindow: NSWindow?
     private var statusItem: NSStatusItem?
-    private var statusSummaryMenuItem: NSMenuItem?
-    private var themeMenuItems: [AppThemeMode: NSMenuItem] = [:]
+    private var statusPopover: NSPopover?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        setupMenuBarStatusItem()
+        syncTopBarWidgetVisibilityAndContent()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -65,9 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return !flag
     }
 
-    /// Keep PulseDisk alive in the macOS Menu Bar when closing window with `⌘W` (`⌘Q` quits cleanly).
+    /// When Top Bar Widget is DISABLED (default), closing the window exits cleanly with zero background footprint.
+    /// When Top Bar Widget is ENABLED by the user, closing the window keeps the Top Bar Widget running!
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false
+        !(viewModel?.preferences.enableTopBarWidget ?? false)
     }
 
     func attachMainWindow(_ window: NSWindow) {
@@ -88,12 +88,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.minSize = NSSize(width: 1264, height: 680)
         window.setFrameAutosaveName("PulseDiskMainWindow")
-        syncWindowAndMenuAppearance()
+        syncWindowAppearance()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
-        return false
+        if viewModel?.preferences.enableTopBarWidget == true {
+            sender.orderOut(nil)
+            return false
+        }
+        return true
     }
 
     @discardableResult
@@ -109,76 +112,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    private func setupMenuBarStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = item.button {
-            button.image = NSImage(systemSymbolName: "internaldrive.fill", accessibilityDescription: "PulseDisk SSD Health")
-            button.imagePosition = .imageLeading
-            button.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold)
+    // MARK: - Opt-In Stats-Style Mac Top Bar Widget & Popover (Disabled by Default)
+
+    func syncTopBarWidgetVisibilityAndContent() {
+        guard let vm = viewModel else { return }
+
+        guard vm.preferences.enableTopBarWidget else {
+            if let popover = statusPopover, popover.isShown {
+                popover.performClose(nil)
+            }
+            if let item = statusItem {
+                NSStatusBar.system.removeStatusItem(item)
+                statusItem = nil
+            }
+            return
         }
 
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            if let button = item.button {
+                button.target = self
+                button.action = #selector(handleStatusBarClick(_:))
+                button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+                button.imagePosition = .imageOnly
+            }
+            self.statusItem = item
+        }
+
+        if statusPopover == nil {
+            let pop = NSPopover()
+            pop.behavior = .transient
+            pop.animates = true
+            pop.contentSize = NSSize(width: 308, height: 420)
+            pop.contentViewController = NSHostingController(
+                rootView: TopBarPopoverWidgetView(viewModel: vm) { [weak self] in
+                    self?.statusPopover?.performClose(nil)
+                }
+            )
+            self.statusPopover = pop
+        }
+
+        let primary = vm.liveHardwareDrives.first ?? vm.selectedDrive
+        let proj = primary.map { LifespanProjector.project(snapshot: $0, runtime: vm.runtime) }
+        let cols = TopBarStatusRenderer.columns(
+            style: vm.preferences.menuBarMetric,
+            drive: primary,
+            projection: proj
+        )
+
+        if let button = statusItem?.button {
+            button.title = ""
+            button.image = TopBarStatusRenderer.renderTemplateStatusImage(columns: cols)
+            button.toolTip = primary.map { "\($0.model) — \($0.overallHealthTier.displayTitle) (Click for live telemetry)" } ?? "PulseDisk"
+        }
+    }
+
+    @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent else {
+            togglePopover(relativeTo: sender)
+            return
+        }
+        if event.type == .rightMouseUp {
+            presentQuickContextMenu(from: sender)
+        } else {
+            togglePopover(relativeTo: sender)
+        }
+    }
+
+    private func togglePopover(relativeTo button: NSStatusBarButton) {
+        guard let pop = statusPopover else { return }
+        if pop.isShown {
+            pop.performClose(button)
+        } else {
+            pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            pop.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    private func presentQuickContextMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
-
-        let summaryItem = NSMenuItem(title: "SSD Status: Checking…", action: nil, keyEquivalent: "")
-        summaryItem.isEnabled = false
-        menu.addItem(summaryItem)
-        self.statusSummaryMenuItem = summaryItem
-
-        menu.addItem(.separator())
-
-        let openItem = NSMenuItem(title: "Open PulseDisk Studio", action: #selector(menuOpenMainWindow), keyEquivalent: "0")
+        let openItem = NSMenuItem(title: "Open PulseDisk Studio", action: #selector(menuOpenMainWindow), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
 
-        let refreshItem = NSMenuItem(title: "Refresh S.M.A.R.T. Telemetry", action: #selector(menuRefreshTelemetry), keyEquivalent: "r")
-        refreshItem.target = self
-        menu.addItem(refreshItem)
+        let settingsItem = NSMenuItem(title: "Top Bar Widget Settings…", action: #selector(menuOpenWidgetSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
 
-        let snapItem = NSMenuItem(title: "Log Wear Snapshot", action: #selector(menuLogSnapshot), keyEquivalent: "s")
-        snapItem.target = self
-        menu.addItem(snapItem)
-
-        let copyCardItem = NSMenuItem(title: "Copy 2x Health Card PNG", action: #selector(menuCopyCard), keyEquivalent: "c")
-        copyCardItem.target = self
-        menu.addItem(copyCardItem)
-
-        menu.addItem(.separator())
-
-        let appearanceMenu = NSMenu()
-        for mode in AppThemeMode.allCases {
-            let mItem = NSMenuItem(title: mode.menuTitle, action: #selector(menuSelectTheme(_:)), keyEquivalent: "")
-            mItem.target = self
-            mItem.representedObject = mode.rawValue
-            appearanceMenu.addItem(mItem)
-            themeMenuItems[mode] = mItem
-        }
-        let appearanceParent = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
-        appearanceParent.submenu = appearanceMenu
-        menu.addItem(appearanceParent)
+        let hideItem = NSMenuItem(title: "Disable Top Bar Widget", action: #selector(menuDisableWidget), keyEquivalent: "")
+        hideItem.target = self
+        menu.addItem(hideItem)
 
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit PulseDisk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
 
-        item.menu = menu
-        self.statusItem = item
-        refreshMenuBarTitle()
+        statusItem?.menu = menu
+        button.performClick(nil)
+        statusItem?.menu = nil
     }
 
-    func refreshMenuBarTitle() {
-        guard let vm = viewModel else { return }
-        if let button = statusItem?.button {
-            let text = vm.menuBarSummaryText
-            button.title = text.isEmpty ? "" : " \(text)"
-        }
-        if let primary = vm.liveHardwareDrives.first ?? vm.selectedDrive {
-            let proj = LifespanProjector.project(snapshot: primary, runtime: vm.runtime)
-            statusSummaryMenuItem?.title = "\(primary.model): \(primary.overallHealthTier.displayTitle) · \(StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay))"
-        }
+    @objc private func menuOpenMainWindow() { _ = showMainWindow() }
+    @objc private func menuOpenWidgetSettings() {
+        _ = showMainWindow()
+        viewModel?.openSettings(tab: .generalAndWidget)
+    }
+    @objc private func menuDisableWidget() {
+        viewModel?.preferences.enableTopBarWidget = false
+        _ = showMainWindow()
     }
 
-    private func syncWindowAndMenuAppearance() {
+    private func syncWindowAppearance() {
         guard let vm = viewModel else { return }
         let targetAppearance: NSAppearance? = {
             switch vm.preferences.themeMode {
@@ -188,19 +233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }()
         mainWindow?.appearance = targetAppearance
-        for (mode, item) in themeMenuItems {
-            item.state = (vm.preferences.themeMode == mode) ? .on : .off
-        }
-    }
-
-    @objc private func menuOpenMainWindow() { _ = showMainWindow() }
-    @objc private func menuRefreshTelemetry() { viewModel?.refreshTelemetry(recordToHistory: false, showToast: true) }
-    @objc private func menuLogSnapshot() { viewModel?.logManualSnapshot() }
-    @objc private func menuCopyCard() { viewModel?.copyHealthCardPNGToClipboard() }
-    @objc private func menuSelectTheme(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let mode = AppThemeMode(rawValue: raw) {
-            viewModel?.preferences.themeMode = mode
-        }
     }
 }
 
@@ -221,11 +253,21 @@ struct PulseDiskApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About PulseDisk & Mac Compatibility…") {
+                    viewModel.openSettings(tab: .aboutAndMacCheck)
+                }
+            }
+
             CommandGroup(replacing: .appSettings) {
-                Button("Settings & Read-Only Safety…") {
-                    viewModel.isShowingSettingsSheet = true
+                Button("Settings & Top Bar Widget…") {
+                    viewModel.openSettings(tab: .generalAndWidget)
                 }
                 .keyboardShortcut(",", modifiers: [.command])
+
+                Button("First-Launch & Force-Install Safety Guide…") {
+                    viewModel.openSettings(tab: .forceInstallGuide)
+                }
             }
 
             CommandMenu("Diagnostics") {
@@ -243,6 +285,10 @@ struct PulseDiskApp: App {
                     viewModel.isShowingSmartctlSheet = true
                 }
                 .keyboardShortcut("i", modifiers: [.command])
+
+                Divider()
+
+                Toggle("Show Mac Top Bar Widget", isOn: $viewModel.preferences.enableTopBarWidget)
 
                 Divider()
 

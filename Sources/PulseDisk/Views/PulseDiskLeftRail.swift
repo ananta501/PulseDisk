@@ -62,7 +62,7 @@ struct PulseDiskLeftRail: View {
                 Text("PulseDisk")
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundColor(theme.primaryText)
-                Text("1.1")
+                Text("1.2")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(theme.secondaryText)
             }
@@ -71,7 +71,7 @@ struct PulseDiskLeftRail: View {
             Spacer()
 
             Button {
-                viewModel.isShowingSettingsSheet = true
+                viewModel.openSettings(tab: .generalAndWidget)
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: viewModel.preferences.themeMode.icon)
@@ -232,6 +232,16 @@ struct PulseDiskLeftRail: View {
                 theme: theme
             ) {
                 viewModel.exportDiagnosticReportToDisk()
+            }
+
+            AppleMusicRailRow(
+                title: "About & Safety Guide",
+                icon: "info.circle",
+                iconColor: theme.systemBlueAccent,
+                shortcut: "⌘,",
+                theme: theme
+            ) {
+                viewModel.openSettings(tab: .aboutAndMacCheck)
             }
         }
     }

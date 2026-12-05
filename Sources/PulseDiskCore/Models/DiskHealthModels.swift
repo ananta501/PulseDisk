@@ -408,6 +408,22 @@ public struct ProcessWriteSummary: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct InstallationAdvisory: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let isWarning: Bool
+    public let title: String
+    public let explanation: String
+    public let commandOrStepHint: String?
+
+    public init(id: String, isWarning: Bool, title: String, explanation: String, commandOrStepHint: String? = nil) {
+        self.id = id
+        self.isWarning = isWarning
+        self.title = title
+        self.explanation = explanation
+        self.commandOrStepHint = commandOrStepHint
+    }
+}
+
 public struct SystemRuntimeSummary: Equatable, Sendable {
     public let bootDate: Date
     public let uptimeSeconds: TimeInterval
@@ -424,6 +440,11 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
     public let chipBrand: String
     public let cpuCoreCount: Int
     public let macOSVersion: String
+    public let isArm64Native: Bool
+    public let isRosettaTranslated: Bool
+    public let bundlePath: String
+    public let isAppTranslocated: Bool
+    public let isInstalledInApplications: Bool
 
     public init(
         bootDate: Date,
@@ -440,7 +461,12 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
         isEmbeddedSmartctl: Bool = false,
         chipBrand: String = "Apple Silicon",
         cpuCoreCount: Int = 8,
-        macOSVersion: String = ""
+        macOSVersion: String = "",
+        isArm64Native: Bool = true,
+        isRosettaTranslated: Bool = false,
+        bundlePath: String = "",
+        isAppTranslocated: Bool = false,
+        isInstalledInApplications: Bool = true
     ) {
         self.bootDate = bootDate
         self.uptimeSeconds = max(1, uptimeSeconds)
@@ -457,6 +483,60 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
         self.chipBrand = chipBrand
         self.cpuCoreCount = cpuCoreCount
         self.macOSVersion = macOSVersion
+        self.isArm64Native = isArm64Native
+        self.isRosettaTranslated = isRosettaTranslated
+        self.bundlePath = bundlePath
+        self.isAppTranslocated = isAppTranslocated
+        self.isInstalledInApplications = isInstalledInApplications
+    }
+
+    public var isAppleMSeriesDetected: Bool {
+        let lower = chipBrand.lowercased()
+        return isArm64Native || lower.contains("apple m") || lower.contains("apple silicon")
+    }
+
+    /// Generates helpful, reassuring diagnostics when a user force-installs / force-opens PulseDisk
+    /// (Gatekeeper AppTranslocation, running outside `/Applications`, Rosetta 2 translation, or non-M-series hardware).
+    public var installationAdvisories: [InstallationAdvisory] {
+        var list: [InstallationAdvisory] = []
+
+        if isRosettaTranslated || !isArm64Native {
+            list.append(
+                InstallationAdvisory(
+                    id: "non-native-arch-notice",
+                    isWarning: true,
+                    title: isRosettaTranslated
+                        ? "Running Under Rosetta 2 Translation (Force-Launched Non-Native Mode)"
+                        : "Non-Apple-Silicon Hardware Detected (\(chipBrand))",
+                    explanation: "PulseDisk and its embedded `smartctl 7.5` engine are purpose-built for native Apple Silicon M-series Macs (`M1`–`M5`, `arm64`). When force-installed or translated on non-M-series environments, Apple Fabric NVMe sensors may be unavailable — PulseDisk automatically locks into safe 100% read-only fallback mode and will NEVER touch or risk your drive.",
+                    commandOrStepHint: "In Finder, Get Info on PulseDisk.app and ensure 'Open using Rosetta' is unchecked on M-series Macs."
+                )
+            )
+        }
+
+        if isAppTranslocated {
+            list.append(
+                InstallationAdvisory(
+                    id: "gatekeeper-apptranslocation",
+                    isWarning: true,
+                    title: "macOS Gatekeeper AppTranslocation Active (Force-Opened From Quarantine)",
+                    explanation: "Because PulseDisk is a 100% free community open-source app (signed ad-hoc without a paid Apple Developer ID subscription), macOS launched it inside a temporary randomized path (`/AppTranslocation/`). Drag `PulseDisk.app` into `/Applications` so updates and local settings stay tidy.",
+                    commandOrStepHint: "xattr -dr com.apple.quarantine /Applications/PulseDisk.app"
+                )
+            )
+        } else if !isInstalledInApplications && bundlePath.hasSuffix(".app") {
+            list.append(
+                InstallationAdvisory(
+                    id: "outside-applications-folder",
+                    isWarning: false,
+                    title: "Running From Custom Folder (\(URL(fileURLWithPath: bundlePath).deletingLastPathComponent().lastPathComponent))",
+                    explanation: "PulseDisk works cleanly from any folder in 100% read-only mode. For permanent installation and Spotlight launching, move `PulseDisk.app` into `/Applications`.",
+                    commandOrStepHint: "cp -R \"\(bundlePath)\" /Applications/"
+                )
+            )
+        }
+
+        return list
     }
 
     public var uptimeDays: Double {

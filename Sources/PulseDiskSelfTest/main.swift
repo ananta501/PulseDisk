@@ -227,8 +227,35 @@ struct PulseDiskSelfTest {
         let bundle = MacSystemTelemetryCollector.collectAllReadOnly(includeReferenceProfiles: true)
         expect(!bundle.drives.isEmpty, "Enumerates at least primary internal Mac drive + reference profiles")
         expect(!bundle.runtime.chipBrand.isEmpty, "Detects Apple Silicon SoC (\(bundle.runtime.chipBrand), \(bundle.runtime.cpuCoreCount) cores)")
+        expect(bundle.runtime.isArm64Native && !bundle.runtime.isRosettaTranslated, "Verifies native arm64 execution (Rosetta not forced)")
         expect(bundle.runtime.uptimeSeconds > 0, "Reads Darwin sysctl kern.boottime uptime (\(bundle.runtime.formattedUptime))")
         expect(bundle.runtime.physicalRAMBytes > 0, "Reads physical unified RAM (\(StorageFormatter.bytes(bundle.runtime.physicalRAMBytes, decimals: 0)))")
+
+        // Verify Force-Install / Quarantine / Rosetta advisories trigger accurately
+        let simulatedForceInstall = SystemRuntimeSummary(
+            bootDate: Date(),
+            uptimeSeconds: 3600,
+            physicalRAMBytes: 16_000_000_000,
+            swapTotalBytes: 0,
+            swapUsedBytes: 0,
+            swapFreeBytes: 0,
+            swapEncrypted: true,
+            sumProcessBytesWritten: 0,
+            sumProcessBytesRead: 0,
+            smartctlPath: install?.executablePath,
+            drivedbPath: install?.drivedbPath,
+            isEmbeddedSmartctl: true,
+            chipBrand: "Intel(R) Core(TM)",
+            cpuCoreCount: 8,
+            macOSVersion: "15.0",
+            isArm64Native: false,
+            isRosettaTranslated: true,
+            bundlePath: "/private/var/folders/xx/AppTranslocation/PulseDisk.app",
+            isAppTranslocated: true,
+            isInstalledInApplications: false
+        )
+        let advisories = simulatedForceInstall.installationAdvisories
+        expect(advisories.count == 2 && advisories.allSatisfy(\.isWarning), "Generates Rosetta/non-M-series and Gatekeeper AppTranslocation force-install guidance")
 
         if let first = bundle.drives.first {
             let proj = LifespanProjector.project(snapshot: first, runtime: bundle.runtime)

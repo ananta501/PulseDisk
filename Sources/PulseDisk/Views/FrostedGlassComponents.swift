@@ -77,74 +77,74 @@ struct StudioTheme {
 
     var leftRailTint: Color {
         isDark
-            ? Color(red: 0.08, green: 0.10, blue: 0.12).opacity(0.42)
-            : Color.white.opacity(0.46)
+            ? Color(red: 0.11, green: 0.115, blue: 0.125).opacity(0.65)
+            : Color(red: 0.945, green: 0.950, blue: 0.958).opacity(0.86)
     }
 
     var headerTint: Color {
         isDark
-            ? Color(red: 0.09, green: 0.11, blue: 0.13).opacity(0.44)
-            : Color.white.opacity(0.52)
+            ? Color(red: 0.12, green: 0.125, blue: 0.135).opacity(0.75)
+            : Color(red: 0.968, green: 0.970, blue: 0.975).opacity(0.92)
     }
 
     var stageBase: Color {
         isDark
-            ? Color(red: 0.05, green: 0.07, blue: 0.09).opacity(0.58)
-            : Color(red: 0.92, green: 0.95, blue: 0.97).opacity(0.46)
+            ? Color(red: 0.095, green: 0.100, blue: 0.110).opacity(0.88)
+            : Color(red: 0.962, green: 0.965, blue: 0.970).opacity(0.94)
     }
 
     var elevatedCardFill: Color {
         isDark
-            ? Color(red: 0.11, green: 0.13, blue: 0.16).opacity(0.46)
-            : Color.white.opacity(0.56)
+            ? Color(red: 0.145, green: 0.150, blue: 0.162).opacity(0.92)
+            : Color.white
     }
 
     var flatCardFill: Color {
         isDark
-            ? Color.white.opacity(0.055)
-            : Color.white.opacity(0.42)
+            ? Color.white.opacity(0.05)
+            : Color.black.opacity(0.03)
     }
 
     var flatCardBorder: Color {
         isDark
-            ? Color.white.opacity(0.14)
-            : Color.white.opacity(0.75)
+            ? Color.white.opacity(0.10)
+            : Color.black.opacity(0.08)
     }
 
     var subtleTrackFill: Color {
         isDark
             ? Color.white.opacity(0.09)
-            : Color.black.opacity(0.065)
+            : Color.black.opacity(0.06)
     }
 
     var activeSegmentFill: Color {
         isDark
-            ? Color.white.opacity(0.18)
-            : Color.white.opacity(0.88)
+            ? Color.white.opacity(0.16)
+            : Color.white
     }
 
     var hairline: Color {
         isDark
-            ? Color.white.opacity(0.11)
+            ? Color.white.opacity(0.09)
             : Color.black.opacity(0.08)
     }
 
     var sectionHeaderText: Color {
         isDark
-            ? Color.white.opacity(0.50)
-            : Color.black.opacity(0.48)
+            ? Color.white.opacity(0.55)
+            : Color.black.opacity(0.50)
     }
 
     var primaryText: Color {
         isDark
-            ? Color.white.opacity(0.95)
-            : Color(red: 0.09, green: 0.11, blue: 0.14)
+            ? Color.white.opacity(0.93)
+            : Color(red: 0.11, green: 0.12, blue: 0.14)
     }
 
     var secondaryText: Color {
         isDark
-            ? Color.white.opacity(0.62)
-            : Color.black.opacity(0.56)
+            ? Color.white.opacity(0.58)
+            : Color.black.opacity(0.52)
     }
 }
 
@@ -367,47 +367,27 @@ struct LiquidGlassBackdrop: View {
 
 struct LiquidGlassSurfaceModifier: ViewModifier {
     let isDark: Bool
-    var cornerRadius: CGFloat = 16
+    var cornerRadius: CGFloat = 12
     var material: NSVisualEffectView.Material = .hudWindow
     var tintOpacity: Double? = nil
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let fillAlpha = tintOpacity ?? (isDark ? 0.34 : 0.56)
+        let theme = StudioTheme(isDark: isDark)
         content
             .background(
                 ZStack {
-                    VisualEffectSurface(material: material, blendingMode: .withinWindow)
-                    (isDark
-                        ? Color(red: 0.10, green: 0.12, blue: 0.15).opacity(fillAlpha)
-                        : Color.white.opacity(fillAlpha))
-                    // Specular top-edge liquid sheen
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isDark ? 0.10 : 0.45),
-                            Color.white.opacity(0.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .center
-                    )
+                    if isDark {
+                        VisualEffectSurface(material: material, blendingMode: .withinWindow)
+                    }
+                    theme.elevatedCardFill
                 }
                 .clipShape(shape)
             )
             .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isDark ? 0.24 : 0.85),
-                            Color.white.opacity(isDark ? 0.08 : 0.35),
-                            Color.white.opacity(isDark ? 0.12 : 0.55)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
+                shape.strokeBorder(theme.flatCardBorder, lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.08), radius: 14, y: 5)
+            .shadow(color: Color.black.opacity(isDark ? 0.18 : 0.04), radius: 6, y: 2)
     }
 }
 
@@ -485,23 +465,24 @@ struct AppleMusicRailRow: View {
                 if isSpinning {
                     ProgressView()
                         .controlSize(.mini)
+                        .tint(isSelected ? .white : theme.signalMint)
                         .frame(width: 15, height: 15)
                 } else {
                     Image(systemName: icon)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(iconColor ?? (isSelected ? theme.signalMint : theme.secondaryText))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(isSelected ? .white : (iconColor ?? theme.signalMint))
                         .frame(width: 17)
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                        .foregroundColor(isSelected ? theme.primaryText : theme.primaryText.opacity(0.86))
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                        .foregroundColor(isSelected ? .white : theme.primaryText)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(theme.secondaryText)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundColor(isSelected ? Color.white.opacity(0.84) : theme.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -510,38 +491,33 @@ struct AppleMusicRailRow: View {
 
                 if let badgeText {
                     Text(badgeText)
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(badgeColor ?? theme.signalMint)
-                        .padding(.horizontal, 6.5)
-                        .padding(.vertical, 2.5)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(isSelected ? .white : (badgeColor ?? theme.signalMint))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
                         .background(
-                            Capsule().fill((badgeColor ?? theme.signalMint).opacity(theme.isDark ? 0.18 : 0.14))
+                            Capsule().fill(
+                                isSelected
+                                    ? Color.white.opacity(0.24)
+                                    : (badgeColor ?? theme.signalMint).opacity(theme.isDark ? 0.16 : 0.12)
+                            )
                         )
                 } else if let shortcut {
                     Text(shortcut)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundColor(theme.secondaryText.opacity(0.72))
+                        .font(.system(size: 11, weight: .regular, design: .monospaced))
+                        .foregroundColor(isSelected ? Color.white.opacity(0.82) : theme.secondaryText.opacity(0.75))
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, subtitle == nil ? 7.5 : 8.5)
+            .padding(.vertical, subtitle == nil ? 7 : 8)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(
                         isSelected
-                            ? (theme.isDark ? Color.white.opacity(0.13) : Color.white.opacity(0.76))
+                            ? theme.signalMint
                             : (hoverBox.isHovered
-                                ? (theme.isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.40))
+                                ? (theme.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045))
                                 : Color.clear)
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isSelected
-                            ? (theme.isDark ? Color.white.opacity(0.20) : Color.white.opacity(0.90))
-                            : Color.clear,
-                        lineWidth: 1
                     )
             )
             .contentShape(Rectangle())
@@ -572,7 +548,7 @@ struct HealthStatusPill: View {
     }
 }
 
-// MARK: - Machined Metallic-Bezel Disk Speedometer Gauge (Blackmagic-Style Reference)
+// MARK: - Clean Adaptive Apple-Native Flame Orange Disk Speedometer Gauge
 
 struct DiskSpeedometerGauge: View {
     let title: String
@@ -586,125 +562,87 @@ struct DiskSpeedometerGauge: View {
     var body: some View {
         let clamped = max(0.0, min(1.0, maxScaleMBps > 0 ? (valueMBps / maxScaleMBps) : 0.0))
 
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             ZStack {
-                // Machined Chrome-to-Gunmetal Outer Bezel
+                // Clean Adaptive Circular Dial Surface
                 Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.56, green: 0.58, blue: 0.61),
-                                Color(red: 0.24, green: 0.25, blue: 0.28),
-                                Color(red: 0.44, green: 0.46, blue: 0.50)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 196, height: 196)
-                    .shadow(color: Color.black.opacity(theme.isDark ? 0.55 : 0.24), radius: 10, y: 4)
-
-                // Inner Recessed Matte-Black Dial Face
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color(red: 0.16, green: 0.17, blue: 0.19),
-                                Color(red: 0.08, green: 0.085, blue: 0.10)
-                            ],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: 94
-                        )
-                    )
+                    .fill(theme.elevatedCardFill)
                     .frame(width: 184, height: 184)
                     .overlay(
                         Circle()
-                            .strokeBorder(Color.black.opacity(0.85), lineWidth: 2)
+                            .strokeBorder(isActive ? accent.opacity(0.55) : theme.flatCardBorder, lineWidth: 1.5)
                     )
+                    .shadow(color: Color.black.opacity(theme.isDark ? 0.24 : 0.06), radius: 8, y: 2)
 
-                // Precision Dial Arc, Redline Zone, Radial Ticks & Cyan Needle
+                // Precision Scale Arc, Active Flame Orange Fill, Ticks & Needle
                 Canvas { context, size in
                     let cx = size.width * 0.5
                     let cy = size.height * 0.50
-                    let radius = min(size.width, size.height) * 0.415
+                    let radius = min(size.width, size.height) * 0.41
                     let startDeg: Double = 135
                     let totalSweep: Double = 270
-                    let redlineStartDeg: Double = startDeg + totalSweep * 0.78
                     let endDeg = startDeg + totalSweep
 
-                    // Main silver-white outer scale arc
-                    var mainArc = Path()
-                    mainArc.addArc(
+                    // Subtle track arc
+                    var trackArc = Path()
+                    trackArc.addArc(
                         center: CGPoint(x: cx, y: cy),
                         radius: radius,
                         startAngle: .degrees(startDeg),
-                        endAngle: .degrees(redlineStartDeg),
-                        clockwise: false
-                    )
-                    context.stroke(
-                        mainArc,
-                        with: .color(Color.white.opacity(0.52)),
-                        style: StrokeStyle(lineWidth: 2.0, lineCap: .butt)
-                    )
-
-                    // Redline zone arc (top-right end of scale)
-                    var redArc = Path()
-                    redArc.addArc(
-                        center: CGPoint(x: cx, y: cy),
-                        radius: radius,
-                        startAngle: .degrees(redlineStartDeg),
                         endAngle: .degrees(endDeg),
                         clockwise: false
                     )
                     context.stroke(
-                        redArc,
-                        with: .color(Color(red: 0.90, green: 0.24, blue: 0.18)),
-                        style: StrokeStyle(lineWidth: 2.4, lineCap: .butt)
+                        trackArc,
+                        with: .color(theme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)),
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
                     )
 
-                    // Major & Redline radial ticks
+                    // Active sweep arc
+                    if clamped > 0.005 {
+                        let activeEnd = startDeg + totalSweep * clamped
+                        var activeArc = Path()
+                        activeArc.addArc(
+                            center: CGPoint(x: cx, y: cy),
+                            radius: radius,
+                            startAngle: .degrees(startDeg),
+                            endAngle: .degrees(activeEnd),
+                            clockwise: false
+                        )
+                        context.stroke(
+                            activeArc,
+                            with: .color(accent),
+                            style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                        )
+                    }
+
+                    // Crisp radial ticks inside the arc
                     let majorTicks = 8
                     for i in 0...majorTicks {
                         let frac = Double(i) / Double(majorTicks)
                         let deg = startDeg + totalSweep * frac
                         let rad = deg * .pi / 180.0
-                        let isRed = deg >= redlineStartDeg - 1
-                        let rOuter = radius
-                        let rInner = radius - 11
+                        let rOuter = radius - 8
+                        let rInner = rOuter - 7
                         var tick = Path()
                         tick.move(to: CGPoint(x: cx + cos(rad) * rInner, y: cy + sin(rad) * rInner))
                         tick.addLine(to: CGPoint(x: cx + cos(rad) * rOuter, y: cy + sin(rad) * rOuter))
+                        let lit = frac <= clamped && valueMBps > 0
                         context.stroke(
                             tick,
-                            with: .color(isRed ? Color(red: 0.90, green: 0.24, blue: 0.18) : Color.white.opacity(0.62)),
-                            lineWidth: 1.8
-                        )
-                    }
-
-                    // Extra fine redline ticks inside red zone
-                    for step in 1...3 {
-                        let frac = 0.78 + (0.22 * Double(step) / 4.0)
-                        let deg = startDeg + totalSweep * frac
-                        let rad = deg * .pi / 180.0
-                        var tick = Path()
-                        tick.move(to: CGPoint(x: cx + cos(rad) * (radius - 9), y: cy + sin(rad) * (radius - 9)))
-                        tick.addLine(to: CGPoint(x: cx + cos(rad) * radius, y: cy + sin(rad) * radius))
-                        context.stroke(
-                            tick,
-                            with: .color(Color(red: 0.90, green: 0.24, blue: 0.18)),
+                            with: .color(lit ? accent : (theme.isDark ? Color.white.opacity(0.24) : Color.black.opacity(0.18))),
                             lineWidth: 1.5
                         )
                     }
 
-                    // Cyan-Blue Sweeping Pointer Needle (Exact Reference Aesthetic)
+                    // Clean Tapered Pointer Needle
                     let needleDeg = startDeg + totalSweep * clamped
                     let needleRad = needleDeg * .pi / 180.0
                     let perpRad = needleRad + .pi / 2.0
-                    let tipR = radius - 4
-                    let tailR: CGFloat = 11
-                    let baseHalfW: CGFloat = 3.6
-                    let tipHalfW: CGFloat = 1.0
+                    let tipR = radius - 10
+                    let tailR: CGFloat = 10
+                    let baseHalfW: CGFloat = 3.0
+                    let tipHalfW: CGFloat = 0.9
 
                     let tipX = cx + cos(needleRad) * tipR
                     let tipY = cy + sin(needleRad) * tipR
@@ -718,49 +656,41 @@ struct DiskSpeedometerGauge: View {
                     needlePoly.addLine(to: CGPoint(x: tailX - cos(perpRad) * baseHalfW, y: tailY - sin(perpRad) * baseHalfW))
                     needlePoly.closeSubpath()
 
-                    context.fill(
-                        needlePoly,
-                        with: .color(Color(red: 0.04, green: 0.74, blue: 1.00))
-                    )
+                    context.fill(needlePoly, with: .color(accent))
 
-                    // Center metallic hub cap
-                    let hubOuter = CGRect(x: cx - 7, y: cy - 7, width: 14, height: 14)
-                    context.fill(Path(ellipseIn: hubOuter), with: .color(Color(red: 0.22, green: 0.24, blue: 0.28)))
-                    let hubInner = CGRect(x: cx - 4, y: cy - 4, width: 8, height: 8)
-                    context.fill(Path(ellipseIn: hubInner), with: .color(Color(red: 0.04, green: 0.74, blue: 1.00)))
+                    // Clean hub cap
+                    let hubOuter = CGRect(x: cx - 5.5, y: cy - 5.5, width: 11, height: 11)
+                    context.fill(Path(ellipseIn: hubOuter), with: .color(accent))
+                    let hubInner = CGRect(x: cx - 2.5, y: cy - 2.5, width: 5, height: 5)
+                    context.fill(Path(ellipseIn: hubInner), with: .color(theme.elevatedCardFill))
                 }
                 .frame(width: 184, height: 184)
-                .shadow(color: isActive ? Color(red: 0.04, green: 0.74, blue: 1.00).opacity(0.35) : .clear, radius: 8)
 
-                // Top Dial Title ("WRITE" / "READ")
+                // Top Dial Label ("WRITE" / "READ")
                 Text(title)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .tracking(1.2)
-                    .foregroundColor(Color.white.opacity(0.86))
-                    .offset(y: -36)
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundColor(theme.secondaryText)
+                    .offset(y: -34)
 
-                // Recessed Digital Display Box ("2020.1 / MB/s")
+                // Clean Digital Readout Pill ("2020.1 / MB/s")
                 VStack(spacing: 1) {
                     Text(valueMBps > 0 ? String(format: "%.1f", valueMBps) : "0.0")
-                        .font(.system(size: 17.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(valueMBps > 0 ? .white : Color.white.opacity(0.45))
+                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
                         .monospacedDigit()
                     Text("MB/s")
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.62))
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
                 }
-                .frame(width: 92, height: 42)
+                .frame(width: 88, height: 40)
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color(red: 0.07, green: 0.075, blue: 0.09))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(theme.subtleTrackFill)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                )
-                .offset(y: 44)
+                .offset(y: 42)
             }
-            .frame(width: 198, height: 198)
+            .frame(width: 186, height: 186)
         }
         .frame(maxWidth: .infinity)
     }

@@ -212,7 +212,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                 }
                 .padding(8)
             } label: {
-                Label("About PulseDisk v\(PulseDiskVersion.current)", systemImage: "info.circle.fill")
+                Label("About PulseDisk v\(PulseDiskVersion.current)", systemImage: "info.circle")
                     .font(.system(size: 12, weight: .semibold))
             }
 
@@ -242,7 +242,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                 }
                 .padding(8)
             } label: {
-                Label("This Mac & Runtime Environment Check (M1–M5 Target)", systemImage: "cpu.fill")
+                Label("This Mac & Runtime Environment Check (M1–M5 Target)", systemImage: "cpu")
                     .font(.system(size: 12, weight: .semibold))
             }
         }
@@ -311,7 +311,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                 }
                 .padding(8)
             } label: {
-                Label("Force-Install & Hardware Safety Guarantees", systemImage: "shield.lefthalf.filled.badge.checkmark")
+                Label("Force-Install & Hardware Safety Guarantees", systemImage: "checkmark.shield")
                     .font(.system(size: 12, weight: .semibold))
             }
         }
@@ -332,7 +332,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                 }
                 .padding(8)
             } label: {
-                Label("PulseDisk License", systemImage: "checkmark.seal.fill")
+                Label("PulseDisk License", systemImage: "checkmark.seal")
                     .font(.system(size: 12, weight: .semibold))
             }
 
@@ -359,7 +359,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                 }
                 .padding(8)
             } label: {
-                Label("Embedded Third-Party Attribution & GPL Section 6 Source", systemImage: "shippingbox.fill")
+                Label("Embedded Third-Party Attribution & GPL Section 6 Source", systemImage: "shippingbox")
                     .font(.system(size: 12, weight: .semibold))
             }
         }

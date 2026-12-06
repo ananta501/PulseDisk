@@ -10,8 +10,8 @@ public enum AppThemeMode: String, CaseIterable, Codable, Identifiable {
     public var icon: String {
         switch self {
         case .auto: return "circle.lefthalf.filled"
-        case .light: return "sun.max.fill"
-        case .dark: return "moon.stars.fill"
+        case .light: return "sun.max"
+        case .dark: return "moon"
         }
     }
 
@@ -25,7 +25,7 @@ public enum AppThemeMode: String, CaseIterable, Codable, Identifiable {
 }
 
 public enum DashboardSection: String, CaseIterable, Identifiable {
-    case health = "Summary"
+    case health = "Health"
     case speedTest = "Speed Test"
     case details = "S.M.A.R.T."
     case activity = "Activity"
@@ -37,16 +37,16 @@ public enum DashboardSection: String, CaseIterable, Identifiable {
         case .health: return "waveform.path.ecg"
         case .speedTest: return "gauge.with.needle"
         case .details: return "list.bullet.rectangle.portrait"
-        case .activity: return "chart.bar.fill"
+        case .activity: return "chart.bar"
         }
     }
 
     public var headerPrompt: String {
         switch self {
-        case .health: return "SSD health summary, lifespan trajectory & check list"
-        case .speedTest: return "Uncached F_NOCACHE Read/Write benchmark tools & test results"
-        case .details: return "Full S.M.A.R.T. register list, wear snapshots & report decoder"
-        case .activity: return "Top app disk writers, unified memory swap & Mac runtime"
+        case .health: return "Is this SSD OK?"
+        case .speedTest: return "Uncached read & write benchmark"
+        case .details: return "S.M.A.R.T. attributes & wear snapshots"
+        case .activity: return "Top app disk writers & unified memory swap"
         }
     }
 
@@ -71,9 +71,9 @@ public enum SettingsSheetTab: String, CaseIterable, Identifiable {
     public var icon: String {
         switch self {
         case .generalAndWidget: return "menubar.rectangle"
-        case .aboutAndMacCheck: return "info.circle.fill"
-        case .forceInstallGuide: return "checkmark.shield.fill"
-        case .licenseAndOSS: return "doc.text.fill"
+        case .aboutAndMacCheck: return "info.circle"
+        case .forceInstallGuide: return "checkmark.shield"
+        case .licenseAndOSS: return "doc.text"
         }
     }
 }

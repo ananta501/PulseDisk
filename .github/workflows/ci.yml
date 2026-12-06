@@ -1,0 +1,26 @@
+name: PulseDisk CI (Apple Silicon macOS)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift & macOS toolchain
+        run: |
+          sw_vers
+          uname -m
+          swift --version
+
+      - name: Run full 7-gate verification suite
+        run: ./scripts/verify_pulsedisk.sh
+
+      - name: Build drag-to-Applications DMG
+        run: ./scripts/build_dmg.sh

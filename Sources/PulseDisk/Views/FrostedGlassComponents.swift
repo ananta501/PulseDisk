@@ -616,6 +616,27 @@ struct HealthStatusPill: View {
 
 // MARK: - Clean Adaptive Apple-Native Flame Orange Disk Speedometer Gauge
 
+private struct SpeedometerNeedleShape: Shape {
+    let tipRadius: CGFloat
+    let tailRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let cx = rect.midX
+        let cy = rect.midY
+        let baseHalfW: CGFloat = 3.0
+        let tipHalfW: CGFloat = 0.9
+
+        // Points right (+X axis, 0°); rotated by caller around center.
+        var path = Path()
+        path.move(to: CGPoint(x: cx - tailRadius, y: cy - baseHalfW))
+        path.addLine(to: CGPoint(x: cx + tipRadius, y: cy - tipHalfW))
+        path.addLine(to: CGPoint(x: cx + tipRadius, y: cy + tipHalfW))
+        path.addLine(to: CGPoint(x: cx - tailRadius, y: cy + baseHalfW))
+        path.closeSubpath()
+        return path
+    }
+}
+
 struct DiskSpeedometerGauge: View {
     let title: String
     let valueMBps: Double
@@ -627,62 +648,91 @@ struct DiskSpeedometerGauge: View {
 
     var body: some View {
         let clamped = max(0.0, min(1.0, maxScaleMBps > 0 ? (valueMBps / maxScaleMBps) : 0.0))
+        let dialSize: CGFloat = 184
+        let arcDiameter: CGFloat = dialSize * 0.82
+        let needleAngle = 135.0 + 270.0 * clamped
+        let needleSpring = Animation.interpolatingSpring(stiffness: 105, damping: 16)
 
         VStack(spacing: 4) {
             ZStack {
                 // Clean Adaptive Circular Dial Surface
                 Circle()
                     .fill(theme.elevatedCardFill)
-                    .frame(width: 184, height: 184)
+                    .frame(width: dialSize, height: dialSize)
                     .overlay(
                         Circle()
-                            .strokeBorder(isActive ? accent.opacity(0.55) : theme.flatCardBorder, lineWidth: 1.5)
+                            .fill(
+                                RadialGradient(
+                                    colors: [accent.opacity(isActive ? (theme.isDark ? 0.12 : 0.07) : 0.0), .clear],
+                                    center: .center,
+                                    startRadius: 12,
+                                    endRadius: dialSize * 0.50
+                                )
+                            )
                     )
-                    .shadow(color: Color.black.opacity(theme.isDark ? 0.24 : 0.06), radius: 8, y: 2)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(theme.flatCardBorder, lineWidth: 1.4)
+                    )
+                    .shadow(
+                        color: isActive ? accent.opacity(theme.isDark ? 0.34 : 0.22) : Color.black.opacity(theme.isDark ? 0.24 : 0.06),
+                        radius: isActive ? 14 : 8,
+                        y: 2
+                    )
+                    .animation(.easeInOut(duration: 0.22), value: isActive)
 
-                // Precision Scale Arc, Active Flame Orange Fill, Ticks & Needle
+                // Crisp Illuminated Inner Ring Inside Bezel (Matches Reference Active Dial Highlight!)
+                Circle()
+                    .stroke(accent.opacity(isActive ? (theme.isDark ? 0.55 : 0.42) : 0.0), lineWidth: 5.5)
+                    .frame(width: dialSize - 10, height: dialSize - 10)
+                    .blur(radius: 4.0)
+                    .animation(.easeInOut(duration: 0.22), value: isActive)
+
+                Circle()
+                    .stroke(accent.opacity(isActive ? 0.92 : 0.0), lineWidth: 2.2)
+                    .frame(width: dialSize - 10, height: dialSize - 10)
+                    .animation(.easeInOut(duration: 0.22), value: isActive)
+
+                // Static Track Arc (270° sweep starting at 135°)
+                Circle()
+                    .trim(from: 0, to: 0.75)
+                    .stroke(
+                        theme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08),
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                    )
+                    .frame(width: arcDiameter, height: arcDiameter)
+                    .rotationEffect(.degrees(135))
+
+                // Soft Luminous Glow Behind Active Sweep Arc
+                Circle()
+                    .trim(from: 0, to: clamped > 0.002 ? (0.75 * clamped) : 0)
+                    .stroke(
+                        accent.opacity(isActive ? 0.45 : 0.18),
+                        style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                    )
+                    .frame(width: arcDiameter, height: arcDiameter)
+                    .rotationEffect(.degrees(135))
+                    .blur(radius: 3.5)
+                    .animation(needleSpring, value: clamped)
+
+                // Smoothly Animated Active Sweep Arc (Native 60/120fps SwiftUI trim interpolation)
+                Circle()
+                    .trim(from: 0, to: clamped > 0.002 ? (0.75 * clamped) : 0)
+                    .stroke(
+                        accent,
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                    )
+                    .frame(width: arcDiameter, height: arcDiameter)
+                    .rotationEffect(.degrees(135))
+                    .animation(needleSpring, value: clamped)
+
+                // Crisp Radial Ticks Inside the Arc
                 Canvas { context, size in
                     let cx = size.width * 0.5
                     let cy = size.height * 0.50
                     let radius = min(size.width, size.height) * 0.41
                     let startDeg: Double = 135
                     let totalSweep: Double = 270
-                    let endDeg = startDeg + totalSweep
-
-                    // Subtle track arc
-                    var trackArc = Path()
-                    trackArc.addArc(
-                        center: CGPoint(x: cx, y: cy),
-                        radius: radius,
-                        startAngle: .degrees(startDeg),
-                        endAngle: .degrees(endDeg),
-                        clockwise: false
-                    )
-                    context.stroke(
-                        trackArc,
-                        with: .color(theme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)),
-                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
-                    )
-
-                    // Active sweep arc
-                    if clamped > 0.005 {
-                        let activeEnd = startDeg + totalSweep * clamped
-                        var activeArc = Path()
-                        activeArc.addArc(
-                            center: CGPoint(x: cx, y: cy),
-                            radius: radius,
-                            startAngle: .degrees(startDeg),
-                            endAngle: .degrees(activeEnd),
-                            clockwise: false
-                        )
-                        context.stroke(
-                            activeArc,
-                            with: .color(accent),
-                            style: StrokeStyle(lineWidth: 7, lineCap: .round)
-                        )
-                    }
-
-                    // Crisp radial ticks inside the arc
                     let majorTicks = 8
                     for i in 0...majorTicks {
                         let frac = Double(i) / Double(majorTicks)
@@ -697,63 +747,73 @@ struct DiskSpeedometerGauge: View {
                         context.stroke(
                             tick,
                             with: .color(lit ? accent : (theme.isDark ? Color.white.opacity(0.24) : Color.black.opacity(0.18))),
-                            lineWidth: 1.5
+                            lineWidth: lit ? 2.0 : 1.5
                         )
                     }
-
-                    // Clean Tapered Pointer Needle
-                    let needleDeg = startDeg + totalSweep * clamped
-                    let needleRad = needleDeg * .pi / 180.0
-                    let perpRad = needleRad + .pi / 2.0
-                    let tipR = radius - 10
-                    let tailR: CGFloat = 10
-                    let baseHalfW: CGFloat = 3.0
-                    let tipHalfW: CGFloat = 0.9
-
-                    let tipX = cx + cos(needleRad) * tipR
-                    let tipY = cy + sin(needleRad) * tipR
-                    let tailX = cx - cos(needleRad) * tailR
-                    let tailY = cy - sin(needleRad) * tailR
-
-                    var needlePoly = Path()
-                    needlePoly.move(to: CGPoint(x: tailX + cos(perpRad) * baseHalfW, y: tailY + sin(perpRad) * baseHalfW))
-                    needlePoly.addLine(to: CGPoint(x: tipX + cos(perpRad) * tipHalfW, y: tipY + sin(perpRad) * tipHalfW))
-                    needlePoly.addLine(to: CGPoint(x: tipX - cos(perpRad) * tipHalfW, y: tipY - sin(perpRad) * tipHalfW))
-                    needlePoly.addLine(to: CGPoint(x: tailX - cos(perpRad) * baseHalfW, y: tailY - sin(perpRad) * baseHalfW))
-                    needlePoly.closeSubpath()
-
-                    context.fill(needlePoly, with: .color(accent))
-
-                    // Clean hub cap
-                    let hubOuter = CGRect(x: cx - 5.5, y: cy - 5.5, width: 11, height: 11)
-                    context.fill(Path(ellipseIn: hubOuter), with: .color(accent))
-                    let hubInner = CGRect(x: cx - 2.5, y: cy - 2.5, width: 5, height: 5)
-                    context.fill(Path(ellipseIn: hubInner), with: .color(theme.elevatedCardFill))
                 }
-                .frame(width: 184, height: 184)
+                .frame(width: dialSize, height: dialSize)
 
-                // Top Dial Label ("WRITE" / "READ")
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundColor(theme.secondaryText)
-                    .offset(y: -34)
+                // Smoothly Animated Tapered Pointer Needle (Spring-Interpolated Rotation)
+                SpeedometerNeedleShape(tipRadius: (arcDiameter * 0.5) - 10, tailRadius: 10)
+                    .fill(accent)
+                    .shadow(color: isActive ? accent.opacity(0.45) : .clear, radius: 3)
+                    .frame(width: dialSize, height: dialSize)
+                    .rotationEffect(.degrees(needleAngle), anchor: .center)
+                    .animation(needleSpring, value: needleAngle)
 
-                // Clean Direct Digital Readout (Zero Grey Box Clipping Ticks!)
+                // Center Hub Cap
+                Circle()
+                    .fill(accent)
+                    .frame(width: 11, height: 11)
+                Circle()
+                    .fill(theme.elevatedCardFill)
+                    .frame(width: 5, height: 5)
+
+                // Top Dial Label ("WRITE" / "READ") — Illuminates with Live Dot When Active
+                HStack(spacing: 4) {
+                    if isActive {
+                        Circle()
+                            .fill(accent)
+                            .frame(width: 5.5, height: 5.5)
+                    }
+                    Text(title)
+                        .font(.system(size: 12, weight: isActive ? .bold : .semibold))
+                        .tracking(0.8)
+                        .foregroundColor(isActive ? accent : theme.secondaryText)
+                }
+                .offset(y: -34)
+                .animation(.easeInOut(duration: 0.2), value: isActive)
+
+                // Clean Direct Digital Readout
                 VStack(spacing: 1) {
-                    Text(valueMBps > 0 ? String(format: "%.1f", valueMBps) : "0.0")
-                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
-                        .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
-                        .monospacedDigit()
+                    speedReadoutText(valueMBps: valueMBps, theme: theme)
                     Text("MB/s")
                         .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                         .foregroundColor(theme.secondaryText)
                 }
                 .offset(y: 44)
             }
-            .frame(width: 186, height: 186)
+            .frame(width: 192, height: 192)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func speedReadoutText(valueMBps: Double, theme: StudioTheme) -> some View {
+        let formatted = valueMBps > 0 ? String(format: "%.1f", valueMBps) : "0.0"
+        if #available(macOS 14.0, *) {
+            Text(formatted)
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
+                .monospacedDigit()
+                .contentTransition(.numericText(value: valueMBps))
+                .animation(.easeOut(duration: 0.14), value: formatted)
+        } else {
+            Text(formatted)
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
+                .monospacedDigit()
+        }
     }
 }
 

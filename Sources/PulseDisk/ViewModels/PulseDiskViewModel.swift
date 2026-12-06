@@ -36,6 +36,10 @@ final class PulseDiskViewModel: ObservableObject {
             if oldValue.themeMode != preferences.themeMode {
                 onAppearanceChanged?()
             }
+            if !oldValue.enableHealthNotifications && preferences.enableHealthNotifications {
+                HealthNotificationManager.shared.requestPermissionIfNeeded()
+                HealthNotificationManager.shared.evaluateAndNotify(drives: drives, preferences: preferences)
+            }
         }
     }
 
@@ -50,8 +54,10 @@ final class PulseDiskViewModel: ObservableObject {
     @Published private(set) var runtime: SystemRuntimeSummary? = nil
     @Published private(set) var historySnapshots: [DriveSnapshot] = []
 
-    // Blackmagic-style Speed Benchmark State (Strictly User-Initiated)
+    // Speed Benchmark State (Strictly User-Initiated)
     @Published var benchmarkStressSize: BenchmarkStressSize = .standard1GB
+    @Published var continuousBenchmarkLoop: Bool = false
+    @Published private(set) var benchmarkLoopCycle: Int = 0
     @Published var benchmarkTargetURL: URL? = nil
     @Published var benchmarkPhase: BenchmarkPhase = .idle
     @Published var benchmarkProgress: Double = 0.0
@@ -74,9 +80,12 @@ final class PulseDiskViewModel: ObservableObject {
     var onPresentMainWindowRequested: (() -> Void)?
     var onAppearanceChanged: (() -> Void)?
     var onMenuBarNeedsRefresh: (() -> Void)?
+    var onToggleZoomRequested: (() -> Void)?
 
     private let historyStore = SnapshotHistoryStore()
     private var refreshTimer: Timer?
+    private var refreshInFlight = false
+    private var pendingRefresh: (record: Bool, toast: Bool)? = nil
     private var importedSnapshots: [DriveSnapshot] = []
     private var activeCancelBox: AtomicCancelBox? = nil
 
@@ -183,9 +192,73 @@ final class PulseDiskViewModel: ObservableObject {
 
     var benchmarkTargetDisplayName: String {
         if let url = benchmarkTargetURL {
-            return url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
+            return DiskSpeedBenchmarkService.volumeName(containing: url)
+                ?? (url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent)
         }
-        return selectedDrive?.volumeName ?? "Macintosh HD (App Cache)"
+        guard let drive = selectedDrive else { return "Macintosh HD" }
+        if drive.mountPath != nil || drive.isInternal { return drive.volumeName }
+        return "Choose a folder…"
+    }
+
+    /// Pre-flight check run BEFORE the user clicks START so read-only external drives (e.g. NTFS),
+    /// unmounted drives, or nearly-full drives are blocked upfront with a clear explanation.
+    var benchmarkPreflightBlocker: String? {
+        let target = resolveBenchmarkTarget()
+        if let err = target.error {
+            return err
+        }
+
+        let dir = target.directory ?? DiskSpeedBenchmarkService.defaultCacheDirectory()
+        // For `.PulseDiskBenchmark` on an external volume, inspect the mount root itself before creating anything.
+        let checkURL = dir.lastPathComponent == ".PulseDiskBenchmark" ? dir.deletingLastPathComponent() : dir
+        let targetLabel = benchmarkTargetDisplayName
+
+        let keys: Set<URLResourceKey> = [.volumeIsReadOnlyKey, .volumeAvailableCapacityKey, .volumeLocalizedFormatDescriptionKey]
+        if let rv = try? checkURL.resourceValues(forKeys: keys) {
+            if rv.volumeIsReadOnly == true {
+                let fs = rv.volumeLocalizedFormatDescription.map { " (\($0))" } ?? ""
+                return "\(targetLabel)\(fs) is mounted read-only on macOS, so a write speed test cannot run on it."
+            }
+            let requiredFree = benchmarkStressSize.totalBytes * 2 + 512_000_000
+            if let availInt = rv.volumeAvailableCapacity, availInt >= 0 {
+                let avail = UInt64(availInt)
+                if avail < requiredFree {
+                    return "\(targetLabel) has \(StorageFormatter.bytes(avail, decimals: 1)) free — a \(benchmarkStressSize.rawValue >= 1024 ? "\(benchmarkStressSize.rawValue / 1024) GB" : "\(benchmarkStressSize.rawValue) MB") test needs at least \(StorageFormatter.bytes(requiredFree, decimals: 1)) free."
+                }
+            }
+        }
+
+        if FileManager.default.fileExists(atPath: checkURL.path), Darwin.access(checkURL.path, W_OK) != 0 {
+            return "\(targetLabel) is not writable by PulseDisk (read-only or restricted permissions)."
+        }
+
+        return nil
+    }
+
+    func selectPrimaryInternalDrive() {
+        if let internalDrive = drives.first(where: { $0.isInternal && $0.source != .smartctlPasted }) {
+            selectedDriveID = internalDrive.diskIdentity
+            benchmarkTargetURL = nil
+            benchmarkErrorMessage = nil
+        }
+    }
+
+    /// The folder the speed test will really write to, and the physical disk behind it.
+    /// Never silently falls back to the internal SSD when an external drive is selected.
+    private func resolveBenchmarkTarget() -> (directory: URL?, physicalBSD: String?, error: String?) {
+        if let url = benchmarkTargetURL {
+            return (url, MacSystemTelemetryCollector.physicalWholeDisk(forPath: url.path), nil)
+        }
+        guard let drive = selectedDrive else {
+            return (nil, nil, nil) // default app cache on the boot SSD
+        }
+        if let mount = drive.mountPath {
+            return (DiskSpeedBenchmarkService.benchmarkDirectory(onVolumeAt: mount), drive.bsdName, nil)
+        }
+        if drive.isInternal && drive.source != .smartctlPasted {
+            return (nil, drive.bsdName, nil)
+        }
+        return (nil, nil, "\(drive.volumeName) has no mounted volume to test. Mount it, or choose a folder on it.")
     }
 
     // MARK: - Telemetry & Snapshot Actions (100% Read-Only)
@@ -200,24 +273,40 @@ final class PulseDiskViewModel: ObservableObject {
         systemIsDark = (match == .darkAqua)
     }
 
+    /// Collects telemetry OFF the main thread (smartctl + IOKit + process scan can take seconds,
+    /// especially when a USB drive is spinning up), then applies the result on the main actor.
     func refreshTelemetry(recordToHistory: Bool = false, showToast: Bool = false) {
+        if refreshInFlight {
+            let prev = pendingRefresh
+            pendingRefresh = (record: recordToHistory || (prev?.record ?? false), toast: showToast || (prev?.toast ?? false))
+            return
+        }
+        refreshInFlight = true
         isRefreshing = true
         let prevMap = historyStore.latestSnapshotsByIdentity()
-        let freeWarn = preferences.freeSpaceWarningPercent
-        let tempWarn = preferences.tempWarningCelsius
 
-        let bundle = MacSystemTelemetryCollector.collectAllReadOnly(
-            previousSnapshotsByIdentity: prevMap
-        )
+        Task.detached(priority: .utility) { [weak self] in
+            let bundle = MacSystemTelemetryCollector.collectAllReadOnly(previousSnapshotsByIdentity: prevMap)
+            await MainActor.run { [weak self] in
+                self?.applyTelemetry(bundle, previous: prevMap, recordToHistory: recordToHistory, showToast: showToast)
+            }
+        }
+    }
 
+    private func applyTelemetry(
+        _ bundle: CollectedTelemetryBundle,
+        previous prevMap: [String: DriveSnapshot],
+        recordToHistory: Bool,
+        showToast: Bool
+    ) {
         var combined = bundle.drives
         for idx in combined.indices {
             DriveHealthEvaluator.evaluate(
                 snapshot: &combined[idx],
                 previousSnapshot: prevMap[combined[idx].diskIdentity],
                 runtime: bundle.runtime,
-                freeSpaceWarningPercent: freeWarn,
-                tempWarningCelsius: tempWarn
+                freeSpaceWarningPercent: preferences.freeSpaceWarningPercent,
+                tempWarningCelsius: preferences.tempWarningCelsius
             )
         }
         combined.append(contentsOf: importedSnapshots)
@@ -232,19 +321,29 @@ final class PulseDiskViewModel: ObservableObject {
         }
 
         if recordToHistory {
-            self.historySnapshots = historyStore.recordSnapshots(combined, forceAppend: false)
+            // Imported reports are not this Mac's drives: keep them out of the history trend.
+            let live = combined.filter { $0.source != .smartctlPasted }
+            self.historySnapshots = historyStore.recordSnapshots(live, forceAppend: false)
         }
 
         isRefreshing = false
+        refreshInFlight = false
         onMenuBarNeedsRefresh?()
+        HealthNotificationManager.shared.evaluateAndNotify(drives: combined, preferences: preferences)
 
         if showToast {
-            presentToast("S.M.A.R.T. & system telemetry refreshed")
+            presentToast("Health data refreshed")
+        }
+
+        if let next = pendingRefresh {
+            pendingRefresh = nil
+            refreshTelemetry(recordToHistory: next.record, showToast: next.toast)
         }
     }
 
     func logManualSnapshot() {
-        self.historySnapshots = historyStore.recordSnapshots(drives, forceAppend: true)
+        let live = drives.filter { $0.source != .smartctlPasted }
+        self.historySnapshots = historyStore.recordSnapshots(live, forceAppend: true)
         presentToast("Saved local S.M.A.R.T. snapshot (\(historyForSelectedDrive.count) recorded)")
     }
 
@@ -266,6 +365,7 @@ final class PulseDiskViewModel: ObservableObject {
     func startSpeedBenchmark() {
         guard !isBenchmarkRunning else { return }
         benchmarkErrorMessage = nil
+        benchmarkLoopCycle = 1
         benchmarkPhase = .writingSequential
         benchmarkProgress = 0.02
         liveWriteMBps = 0
@@ -273,67 +373,139 @@ final class PulseDiskViewModel: ObservableObject {
         liveRandom4KWriteMBps = 0
         liveRandom4KReadMBps = 0
 
+        if let blocker = benchmarkPreflightBlocker {
+            benchmarkPhase = .failed
+            benchmarkProgress = 0
+            benchmarkLoopCycle = 0
+            benchmarkErrorMessage = blocker
+            return
+        }
+
+        let target = resolveBenchmarkTarget()
+        if let message = target.error {
+            benchmarkPhase = .failed
+            benchmarkProgress = 0
+            benchmarkLoopCycle = 0
+            benchmarkErrorMessage = message
+            return
+        }
+
         let cancelBox = AtomicCancelBox()
         activeCancelBox = cancelBox
 
-        let targetURL = benchmarkTargetURL
+        let targetURL = target.directory
+        let targetBSD = target.physicalBSD
         let volName = benchmarkTargetDisplayName
         let stress = benchmarkStressSize
-        let startTemp = selectedDrive?.temperatureCelsius
 
         Task.detached(priority: .userInitiated) { [weak self] in
-            do {
-                let result = try DiskSpeedBenchmarkService.runBenchmark(
-                    targetDirectory: targetURL,
-                    targetVolumeName: volName,
-                    stressSize: stress,
-                    startTempCelsius: startTemp,
-                    readCurrentTemp: {
-                        MacSystemTelemetryCollector.collectAllReadOnly().drives.first?.temperatureCelsius
-                    },
-                    shouldCancel: { cancelBox.isCancelled },
-                    onProgress: { update in
-                        Task { @MainActor [weak self] in
-                            guard let self else { return }
-                            self.benchmarkPhase = update.phase
-                            self.benchmarkProgress = update.progress
-                            self.liveWriteMBps = update.liveWriteMBps
-                            self.liveReadMBps = update.liveReadMBps
-                            self.liveRandom4KWriteMBps = update.liveRandom4KWriteMBps
-                            self.liveRandom4KReadMBps = update.liveRandom4KReadMBps
+            let viewModelRef = self
+            var cycle = 1
+            var lastReadMBps = 0.0
+            while !cancelBox.isCancelled {
+                let currentCycle = cycle
+                let carriedReadMBps = (currentCycle == 1) ? 0.0 : lastReadMBps
+                // Handshake beat: on Cycle 1 both dials start at 0; on Cycle 2+ ONLY WRITE resets to 0 while READ holds its previous score!
+                await MainActor.run { [weak viewModelRef] in
+                    guard let vm = viewModelRef else { return }
+                    vm.benchmarkLoopCycle = currentCycle
+                    vm.benchmarkPhase = .writingSequential
+                    vm.benchmarkProgress = 0.02
+                    vm.liveWriteMBps = 0
+                    vm.liveReadMBps = carriedReadMBps
+                    if currentCycle == 1 {
+                        vm.liveRandom4KWriteMBps = 0
+                        vm.liveRandom4KReadMBps = 0
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 180_000_000)
+                if cancelBox.isCancelled {
+                    await MainActor.run { [weak viewModelRef] in
+                        viewModelRef?.activeCancelBox = nil
+                        viewModelRef?.benchmarkPhase = .cancelled
+                        viewModelRef?.benchmarkProgress = 0
+                        viewModelRef?.presentToast("Benchmark stopped — temporary file cleaned")
+                    }
+                    return
+                }
+
+                let startTemp: Int? = await MainActor.run { [weak viewModelRef] in
+                    viewModelRef?.drives.first(where: { $0.bsdName == targetBSD && $0.source != .smartctlPasted })?.temperatureCelsius
+                }
+
+                do {
+                    let result = try DiskSpeedBenchmarkService.runBenchmark(
+                        targetDirectory: targetURL,
+                        targetVolumeName: volName,
+                        stressSize: stress,
+                        startTempCelsius: startTemp,
+                        previousReadMBps: carriedReadMBps,
+                        readCurrentTemp: {
+                            guard let bsd = targetBSD else { return nil }
+                            return MacSystemTelemetryCollector.collectAllReadOnly().drives
+                                .first(where: { $0.bsdName == bsd })?.temperatureCelsius
+                        },
+                        shouldCancel: { cancelBox.isCancelled },
+                        onProgress: { [weak viewModelRef] update in
+                            Task { @MainActor in
+                                guard let vm = viewModelRef else { return }
+                                vm.benchmarkPhase = update.phase
+                                vm.benchmarkProgress = update.progress
+                                vm.liveWriteMBps = update.liveWriteMBps
+                                vm.liveReadMBps = update.liveReadMBps
+                                vm.liveRandom4KWriteMBps = update.liveRandom4KWriteMBps
+                                vm.liveRandom4KReadMBps = update.liveRandom4KReadMBps
+                            }
                         }
+                    )
+                    lastReadMBps = result.sequentialReadMBps
+
+                    let keepLooping: Bool = await MainActor.run { [weak viewModelRef] in
+                        guard let vm = viewModelRef else { return false }
+                        vm.liveWriteMBps = result.sequentialWriteMBps
+                        vm.liveReadMBps = result.sequentialReadMBps
+                        vm.liveRandom4KWriteMBps = result.random4KWriteMBps
+                        vm.liveRandom4KReadMBps = result.random4KReadMBps
+                        vm.lastBenchmarkResult = result
+                        vm.benchmarkHistory.insert(result, at: 0)
+                        if vm.benchmarkHistory.count > 12 {
+                            vm.benchmarkHistory = Array(vm.benchmarkHistory.prefix(12))
+                        }
+                        vm.onMenuBarNeedsRefresh?()
+
+                        if vm.continuousBenchmarkLoop && !cancelBox.isCancelled {
+                            vm.benchmarkProgress = 1.0
+                            return true
+                        }
+                        vm.activeCancelBox = nil
+                        vm.benchmarkPhase = .completed
+                        vm.benchmarkProgress = 1.0
+                        vm.presentToast(String(format: "Speed test done on %@: %.0f MB/s write · %.0f MB/s read", result.targetVolumeName, result.sequentialWriteMBps, result.sequentialReadMBps))
+                        return false
                     }
-                )
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    self.activeCancelBox = nil
-                    self.benchmarkPhase = .completed
-                    self.benchmarkProgress = 1.0
-                    self.liveWriteMBps = result.sequentialWriteMBps
-                    self.liveReadMBps = result.sequentialReadMBps
-                    self.liveRandom4KWriteMBps = result.random4KWriteMBps
-                    self.liveRandom4KReadMBps = result.random4KReadMBps
-                    self.lastBenchmarkResult = result
-                    self.benchmarkHistory.insert(result, at: 0)
-                    if self.benchmarkHistory.count > 12 {
-                        self.benchmarkHistory = Array(self.benchmarkHistory.prefix(12))
+
+                    if !keepLooping {
+                        return
                     }
-                    self.presentToast(String(format: "Benchmark complete: %.0f MB/s Write · %.0f MB/s Read", result.sequentialWriteMBps, result.sequentialReadMBps))
-                    self.onMenuBarNeedsRefresh?()
-                }
-            } catch DiskBenchmarkError.cancelled {
-                await MainActor.run { [weak self] in
-                    self?.activeCancelBox = nil
-                    self?.benchmarkPhase = .cancelled
-                    self?.benchmarkProgress = 0
-                    self?.presentToast("Benchmark stopped — temporary file cleaned")
-                }
-            } catch {
-                await MainActor.run { [weak self] in
-                    self?.activeCancelBox = nil
-                    self?.benchmarkPhase = .failed
-                    self?.benchmarkProgress = 0
-                    self?.benchmarkErrorMessage = error.localizedDescription
+                    // Brief pause between continuous cycles so the completed cycle's scores are readable.
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    cycle += 1
+                } catch DiskBenchmarkError.cancelled {
+                    await MainActor.run { [weak viewModelRef] in
+                        viewModelRef?.activeCancelBox = nil
+                        viewModelRef?.benchmarkPhase = .cancelled
+                        viewModelRef?.benchmarkProgress = 0
+                        viewModelRef?.presentToast("Benchmark stopped — temporary file cleaned")
+                    }
+                    return
+                } catch {
+                    await MainActor.run { [weak viewModelRef] in
+                        viewModelRef?.activeCancelBox = nil
+                        viewModelRef?.benchmarkPhase = .failed
+                        viewModelRef?.benchmarkProgress = 0
+                        viewModelRef?.benchmarkErrorMessage = error.localizedDescription
+                    }
+                    return
                 }
             }
         }

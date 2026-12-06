@@ -236,10 +236,51 @@ public struct ParsedSmartctlReport: Equatable, Sendable {
     public var errorLogEntries: UInt64?
     public var crcErrorCount: UInt64?
     public var reallocatedSectors: UInt64?
+
+    // SATA failure predictors
+    public var reportedUncorrectable: UInt64?   // #187
+    public var pendingSectors: UInt64?          // #197
+    public var offlineUncorrectable: UInt64?    // #198
+    /// Attributes the drive itself reports at/below its failure threshold right now.
+    public var failingAttributes: [String] = []
+
+    /// Logical sector size used to convert LBA counters to bytes (512 or 4096).
+    public var logicalBlockSize: UInt64 = 512
+    /// smartctl exit-status bitmask (see `man smartctl`, EXIT STATUS).
+    public var smartctlExitStatus: Int32?
+}
+
+/// Unit conversions for vendor S.M.A.R.T. counters. Verified against attribute names in smartmontools `drivedb.h`.
+public enum SmartctlUnits {
+    /// Bytes represented by one raw unit of an ATA host read/write counter, decided by the attribute NAME
+    /// (vendors reuse IDs 241/242/246 with different units). Returns nil when the counter is not host traffic
+    /// (e.g. NAND writes) or the unit is unknown — an unknown unit must never be guessed.
+    public static func hostTrafficBytesPerUnit(attributeName: String, logicalBlockSize: UInt64) -> UInt64? {
+        let n = attributeName.lowercased()
+        if n.contains("nand") || n.contains("slc") || n.contains("erase") { return nil }
+        if n.contains("32mib") { return 33_554_432 }        // Intel/Solidigm: Host_Writes_32MiB
+        if n.contains("mib") { return 1_048_576 }
+        if n.contains("gib") { return 1_073_741_824 }       // WD/SanDisk/Kingston: *_GiB (binary)
+        if n.contains("_gb") || n.hasSuffix("gb") { return 1_000_000_000 } // *_GB (decimal)
+        if n.contains("lba") || n.contains("sector") { return max(512, logicalBlockSize) }
+        if n == "host_writes" || n == "host_reads" { return max(512, logicalBlockSize) }
+        return nil
+    }
+
+    /// Overflow-safe multiply: bad or vendor-packed raw values must never crash the app.
+    public static func multiply(_ a: UInt64, _ b: UInt64) -> UInt64? {
+        let (r, overflow) = a.multipliedReportingOverflow(by: b)
+        return overflow ? nil : r
+    }
+
+    /// Most counters live in the low 32 bits; some vendors pack extra data above them.
+    public static func counter(_ raw: UInt64) -> UInt64 {
+        raw > 0xFFFF_FFFF ? (raw & 0xFFFF_FFFF) : raw
+    }
 }
 
 public enum SmartctlOutputParser {
-    /// Decodes either `smartctl --json=c` output OR pasted plain-text `smartctl -a` output!
+    /// Decodes either `smartctl --json=c` output OR pasted plain-text `smartctl -a` / `-x` output.
     public static func parse(_ rawOutput: String, fallbackBSDName: String = "disk0") -> ParsedSmartctlReport? {
         let trimmed = rawOutput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -251,17 +292,136 @@ public enum SmartctlOutputParser {
         return parsePlainText(trimmed, fallbackBSDName: fallbackBSDName)
     }
 
+    // MARK: Shared ATA attribute logic (JSON + plain text)
+
+    /// Ranks for "percentage used" sources: higher wins.
+    private enum WearRank: Int {
+        case none = 0, wearCounter173 = 1, vendorLifeAttr = 2, deviceStatistics = 3
+    }
+
+    private struct ATAAccumulator {
+        var wearRank: WearRank = .none
+        var writeFromDevStats = false
+        var readFromDevStats = false
+    }
+
+    private static func applyATAAttribute(
+        id: Int,
+        name rawName: String,
+        normalized: Int?,
+        threshold: Int?,
+        whenFailedNow: Bool,
+        raw: UInt64?,
+        report: inout ParsedSmartctlReport,
+        acc: inout ATAAccumulator
+    ) {
+        let name = rawName.lowercased()
+
+        let atThreshold: Bool = {
+            guard let t = threshold, t > 0, let v = normalized else { return false }
+            return v <= t
+        }()
+        if whenFailedNow || atThreshold {
+            if !report.failingAttributes.contains(rawName) {
+                report.failingAttributes.append(rawName)
+            }
+        }
+
+        func setWear(_ used: Int, rank: WearRank) {
+            guard used >= 0, rank.rawValue > acc.wearRank.rawValue else { return }
+            report.percentageUsed = used
+            acc.wearRank = rank
+        }
+
+        switch id {
+        case 5:
+            if let rv = raw { report.reallocatedSectors = SmartctlUnits.counter(rv) }
+        case 9:
+            if report.powerOnHours == nil, let rv = raw { report.powerOnHours = SmartctlUnits.counter(rv) }
+        case 12:
+            if report.powerCycles == nil, let rv = raw { report.powerCycles = SmartctlUnits.counter(rv) }
+        case 187:
+            if let rv = raw { report.reportedUncorrectable = SmartctlUnits.counter(rv) }
+        case 197:
+            if let rv = raw { report.pendingSectors = SmartctlUnits.counter(rv) }
+        case 198:
+            if let rv = raw { report.offlineUncorrectable = SmartctlUnits.counter(rv) }
+        case 199:
+            if let rv = raw { report.crcErrorCount = SmartctlUnits.counter(rv) }
+        case 194, 190:
+            if report.temperatureCelsius == nil, let rv = raw {
+                let t = Int(rv & 0xFF) // upper bytes often pack min/max
+                if t > 0 && t < 130 { report.temperatureCelsius = t }
+            }
+        case 202:
+            // Crucial/Micron. "..._Remain": normalized value = % life remaining. "..._Used": raw = % used.
+            if name.contains("remain"), let nv = normalized, (0...100).contains(nv) {
+                setWear(100 - nv, rank: .vendorLifeAttr)
+            } else if name.contains("used"), let rv = raw, rv <= 1000 {
+                setWear(Int(rv), rank: .vendorLifeAttr)
+            }
+        case 177, 231, 233:
+            // Samsung Wear_Leveling_Count, SSD_Life_Left, Intel Media_Wearout_Indicator: normalized 100 -> 0
+            // Only when the NAME says it is a life/wear gauge (IDs are reused for NAND write counters).
+            if (name.contains("wear") || name.contains("life")), let nv = normalized, (0...100).contains(nv) {
+                setWear(100 - nv, rank: .vendorLifeAttr)
+            }
+        case 173:
+            if (name.contains("wear") || name.contains("erase")), let nv = normalized, (0...100).contains(nv) {
+                setWear(100 - nv, rank: .wearCounter173)
+            }
+        case 241, 246:
+            // 246 is "Total_LBAs_Written" on Crucial/Micron, but other counters elsewhere — the unit check filters.
+            guard !acc.writeFromDevStats, report.totalBytesWritten == nil, let rv = raw,
+                  (id == 241 || name.contains("written") || name.contains("writes")),
+                  let unit = SmartctlUnits.hostTrafficBytesPerUnit(attributeName: name, logicalBlockSize: report.logicalBlockSize),
+                  let bytes = SmartctlUnits.multiply(rv, unit) else { break }
+            report.totalBytesWritten = bytes
+        case 242:
+            guard !acc.readFromDevStats, report.totalBytesRead == nil, let rv = raw,
+                  let unit = SmartctlUnits.hostTrafficBytesPerUnit(attributeName: name, logicalBlockSize: report.logicalBlockSize),
+                  let bytes = SmartctlUnits.multiply(rv, unit) else { break }
+            report.totalBytesRead = bytes
+        default:
+            break
+        }
+    }
+
+    /// ATA Device Statistics (log 0x04) — the standardised, unit-safe source when present.
+    private static func applyDeviceStatistic(
+        name rawName: String,
+        value: UInt64,
+        report: inout ParsedSmartctlReport,
+        acc: inout ATAAccumulator
+    ) {
+        let name = rawName.lowercased()
+        if name == "logical sectors written",
+           let bytes = SmartctlUnits.multiply(value, max(512, report.logicalBlockSize)) {
+            report.totalBytesWritten = bytes
+            acc.writeFromDevStats = true
+        } else if name == "logical sectors read",
+                  let bytes = SmartctlUnits.multiply(value, max(512, report.logicalBlockSize)) {
+            report.totalBytesRead = bytes
+            acc.readFromDevStats = true
+        } else if name.hasPrefix("percentage used endurance indicator"), value <= 255 {
+            report.percentageUsed = Int(value)
+            acc.wearRank = .deviceStatistics
+        }
+    }
+
+    // MARK: JSON (`smartctl --json=c -a`)
+
     public static func parseJSONDictionary(_ root: [String: Any], fallbackBSDName: String = "disk0") -> ParsedSmartctlReport? {
         var bsd = fallbackBSDName
-        var proto: DriveProtocolKind = .nvme
+        var proto: DriveProtocolKind = .virtualOrUnknown
         if let dev = root["device"] as? [String: Any] {
             if let name = dev["name"] as? String {
                 bsd = name.replacingOccurrences(of: "/dev/", with: "")
             }
-            if let typeStr = (dev["type"] as? String ?? dev["protocol"] as? String)?.lowercased() {
+            if let typeStr = (dev["protocol"] as? String ?? dev["type"] as? String)?.lowercased() {
                 if typeStr.contains("nvme") {
                     proto = .nvme
-                } else if typeStr.contains("sat") || typeStr.contains("ata") {
+                } else if typeStr.contains("ata") || typeStr.contains("sat") {
                     proto = .ata
                 } else if typeStr.contains("usb") {
                     proto = .usbBridge
@@ -276,7 +436,9 @@ public enum SmartctlOutputParser {
                 let text = (msg["string"] as? String ?? "").lowercased()
                 if text.contains("operation not supported by device")
                     || text.contains("unknown usb bridge")
-                    || text.contains("empty identify data") {
+                    || text.contains("empty identify data")
+                    || text.contains("unable to detect device type")
+                    || text.contains("not a device of type 'scsi'") {
                     usbBlocked = true
                 }
             }
@@ -310,7 +472,10 @@ public enum SmartctlOutputParser {
             usbBridgeBlocked: usbBlocked
         )
 
-        if let tempDict = root["temperature"] as? [String: Any], let c = intVal(tempDict["current"]) {
+        if let lbs = u64(root["logical_block_size"]), lbs >= 512, lbs <= 65_536 {
+            report.logicalBlockSize = lbs
+        }
+        if let tempDict = root["temperature"] as? [String: Any], let c = intVal(tempDict["current"]), c > -40, c < 150 {
             report.temperatureCelsius = c
         }
         if let pohDict = root["power_on_time"] as? [String: Any], let h = u64(pohDict["hours"]) {
@@ -320,24 +485,24 @@ public enum SmartctlOutputParser {
             report.powerCycles = pcc
         }
 
-        // NVMe Health Log (`nvme_smart_health_information_log`)
+        // NVMe Health Log (log page 0x02)
         if let nvme = root["nvme_smart_health_information_log"] as? [String: Any] {
             report.protocolKind = .nvme
             if let cw = intVal(nvme["critical_warning"]) {
                 report.criticalWarning = UInt8(clamping: cw)
             }
-            if let t = intVal(nvme["temperature"]) {
+            if let t = intVal(nvme["temperature"]), t > -40, t < 150 {
                 report.temperatureCelsius = t
             }
             report.availableSpare = intVal(nvme["available_spare"])
             report.availableSpareThreshold = intVal(nvme["available_spare_threshold"])
             report.percentageUsed = intVal(nvme["percentage_used"])
 
-            if let duRead = u64(nvme["data_units_read"]) {
-                report.totalBytesRead = duRead * StorageFormatter.nvmeDataUnitBytes
+            if let du = u64(nvme["data_units_read"]) {
+                report.totalBytesRead = SmartctlUnits.multiply(du, StorageFormatter.nvmeDataUnitBytes)
             }
-            if let duWrite = u64(nvme["data_units_written"]) {
-                report.totalBytesWritten = duWrite * StorageFormatter.nvmeDataUnitBytes
+            if let du = u64(nvme["data_units_written"]) {
+                report.totalBytesWritten = SmartctlUnits.multiply(du, StorageFormatter.nvmeDataUnitBytes)
             }
             report.hostReadCommands = u64(nvme["host_reads"])
             report.hostWriteCommands = u64(nvme["host_writes"])
@@ -348,57 +513,36 @@ public enum SmartctlOutputParser {
             report.errorLogEntries = u64(nvme["num_err_log_entries"])
         }
 
-        // ATA / SATA SMART Attributes Table (`ata_smart_attributes.table`)
+        var acc = ATAAccumulator()
+
+        // ATA Device Statistics first: standardised units beat vendor attributes.
+        if let devStats = root["ata_device_statistics"] as? [String: Any],
+           let pages = devStats["pages"] as? [[String: Any]] {
+            if report.protocolKind != .nvme { report.protocolKind = .ata }
+            for page in pages {
+                for entry in (page["table"] as? [[String: Any]] ?? []) {
+                    guard let name = entry["name"] as? String, let v = u64(entry["value"]) else { continue }
+                    applyDeviceStatistic(name: name, value: v, report: &report, acc: &acc)
+                }
+            }
+        }
+
+        // ATA / SATA SMART Attributes Table
         if let ata = root["ata_smart_attributes"] as? [String: Any],
            let table = ata["table"] as? [[String: Any]] {
-            if report.protocolKind != .nvme {
-                report.protocolKind = .ata
-            }
+            if report.protocolKind != .nvme { report.protocolKind = .ata }
             for row in table {
-                let attrId = intVal(row["id"]) ?? -1
-                let name = (row["name"] as? String ?? "").lowercased()
-                let normVal = intVal(row["value"])
                 let rawDict = row["raw"] as? [String: Any]
-                let rawVal = u64(rawDict?["value"])
-
-                switch attrId {
-                case 5:
-                    report.reallocatedSectors = rawVal
-                case 9:
-                    if report.powerOnHours == nil { report.powerOnHours = rawVal }
-                case 12:
-                    if report.powerCycles == nil { report.powerCycles = rawVal }
-                case 173, 177, 231, 233:
-                    // SSD Wear Leveling / Life Left normalized attribute (100 -> 0)
-                    if let nv = normVal, nv >= 0, nv <= 100, report.percentageUsed == nil {
-                        report.percentageUsed = max(0, 100 - nv)
-                    }
-                case 194, 190:
-                    if report.temperatureCelsius == nil, let rv = rawVal, rv < 130 {
-                        report.temperatureCelsius = Int(rv)
-                    }
-                case 199:
-                    report.crcErrorCount = rawVal
-                case 241:
-                    if report.totalBytesWritten == nil, let rv = rawVal {
-                        if name.contains("gib") || name.contains("gb") {
-                            report.totalBytesWritten = rv * 1_000_000_000
-                        } else {
-                            // Standard 512-byte LBAs
-                            report.totalBytesWritten = rv * 512
-                        }
-                    }
-                case 242:
-                    if report.totalBytesRead == nil, let rv = rawVal {
-                        if name.contains("gib") || name.contains("gb") {
-                            report.totalBytesRead = rv * 1_000_000_000
-                        } else {
-                            report.totalBytesRead = rv * 512
-                        }
-                    }
-                default:
-                    break
-                }
+                applyATAAttribute(
+                    id: intVal(row["id"]) ?? -1,
+                    name: row["name"] as? String ?? "",
+                    normalized: intVal(row["value"]),
+                    threshold: intVal(row["thresh"]),
+                    whenFailedNow: ((row["when_failed"] as? String) ?? "").lowercased() == "now",
+                    raw: u64(rawDict?["value"]),
+                    report: &report,
+                    acc: &acc
+                )
             }
         }
 
@@ -410,33 +554,61 @@ public enum SmartctlOutputParser {
         return hasAnyData ? report : nil
     }
 
+    // MARK: Plain text (`smartctl -a` / `-x` pasted by the user)
+
     public static func parsePlainText(_ text: String, fallbackBSDName: String = "disk0") -> ParsedSmartctlReport? {
         var report = ParsedSmartctlReport(
             bsdName: fallbackBSDName,
             model: "",
             serial: "",
             firmware: "",
-            protocolKind: .nvme,
+            protocolKind: .virtualOrUnknown,
             capacityBytes: 0,
             smartPassed: nil,
             usbBridgeBlocked: false
         )
-
+        var acc = ATAAccumulator()
         var matchedFields = 0
-        let lines = text.components(separatedBy: .newlines)
-        for rawLine in lines {
+        var ataRows: [(id: Int, name: String, value: Int?, thresh: Int?, failedNow: Bool, raw: UInt64?)] = []
+
+        for rawLine in text.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
-
             let lower = line.lowercased()
+
             if lower.contains("operation not supported by device") || lower.contains("unknown usb bridge") {
                 report.usbBridgeBlocked = true
                 matchedFields += 1
             }
 
-            if lower.hasPrefix("smart overall-health self-assessment test result:") {
-                report.smartPassed = lower.contains("passed") || lower.contains("ok")
+            if lower.hasPrefix("smart overall-health self-assessment test result:")
+                || lower.hasPrefix("smart health status:") {
+                report.smartPassed = lower.contains("passed") || lower.hasSuffix(": ok")
                 matchedFields += 1
+                continue
+            }
+
+            let tokens = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+
+            // ATA attribute row: "ID# ATTRIBUTE_NAME FLAG VALUE WORST THRESH TYPE UPDATED WHEN_FAILED RAW_VALUE"
+            if tokens.count >= 10, let id = Int(tokens[0]), (1...255).contains(id), tokens[2].lowercased().hasPrefix("0x") {
+                let rawText = tokens[9...].joined(separator: " ")
+                ataRows.append((
+                    id: id,
+                    name: tokens[1],
+                    value: Int(tokens[3]),
+                    thresh: Int(tokens[5]),
+                    failedNow: tokens[8].uppercased() == "FAILING_NOW",
+                    raw: firstUnsignedInteger(in: rawText)
+                ))
+                matchedFields += 1
+                continue
+            }
+
+            // ATA Device Statistics row (smartctl -x): "1  0x018  6  4374373928  ---  Logical Sectors Written"
+            if tokens.count >= 6, Int(tokens[0]) != nil, tokens[1].lowercased().hasPrefix("0x"), let v = UInt64(tokens[3]) {
+                let name = tokens[5...].joined(separator: " ")
+                applyDeviceStatistic(name: name, value: v, report: &report, acc: &acc)
                 continue
             }
 
@@ -445,8 +617,13 @@ public enum SmartctlOutputParser {
             let val = line[line.index(after: colonIdx)...].trimmingCharacters(in: .whitespaces)
 
             switch key {
-            case "model number", "device model", "product":
+            case "model number":
                 report.model = val
+                report.protocolKind = .nvme
+                matchedFields += 1
+            case "device model", "product":
+                report.model = val
+                if report.protocolKind == .virtualOrUnknown { report.protocolKind = .ata }
                 matchedFields += 1
             case "serial number":
                 report.serial = val
@@ -454,18 +631,23 @@ public enum SmartctlOutputParser {
             case "firmware version":
                 report.firmware = val
                 matchedFields += 1
-            case "total nvm capacity", "user capacity":
-                if let bytes = firstUnsignedInteger(in: val) {
+            case "total nvm capacity", "user capacity", "namespace 1 size/capacity":
+                if report.capacityBytes == 0, let bytes = firstUnsignedInteger(in: val) {
                     report.capacityBytes = bytes
+                }
+            case "sector size", "sector sizes":
+                if let lbs = firstUnsignedInteger(in: val), lbs >= 512, lbs <= 65_536 {
+                    report.logicalBlockSize = lbs
                 }
             case "critical warning":
                 if val.lowercased().hasPrefix("0x"),
                    let hex = UInt8(val.dropFirst(2).prefix(2), radix: 16) {
                     report.criticalWarning = hex
+                    report.protocolKind = .nvme
                     matchedFields += 1
                 }
             case "temperature":
-                if let temp = firstUnsignedInteger(in: val) {
+                if let temp = firstUnsignedInteger(in: val), temp < 150 {
                     report.temperatureCelsius = Int(temp)
                     matchedFields += 1
                 }
@@ -486,12 +668,12 @@ public enum SmartctlOutputParser {
                 }
             case "data units read":
                 if let units = firstUnsignedInteger(in: val) {
-                    report.totalBytesRead = units * StorageFormatter.nvmeDataUnitBytes
+                    report.totalBytesRead = SmartctlUnits.multiply(units, StorageFormatter.nvmeDataUnitBytes)
                     matchedFields += 1
                 }
             case "data units written":
                 if let units = firstUnsignedInteger(in: val) {
-                    report.totalBytesWritten = units * StorageFormatter.nvmeDataUnitBytes
+                    report.totalBytesWritten = SmartctlUnits.multiply(units, StorageFormatter.nvmeDataUnitBytes)
                     matchedFields += 1
                 }
             case "host read commands":
@@ -513,18 +695,37 @@ public enum SmartctlOutputParser {
             }
         }
 
+        // Apply ATA rows after the header so the logical sector size is known first.
+        if !ataRows.isEmpty, report.protocolKind != .nvme {
+            report.protocolKind = .ata
+        }
+        for row in ataRows {
+            applyATAAttribute(
+                id: row.id,
+                name: row.name,
+                normalized: row.value,
+                threshold: row.thresh,
+                whenFailedNow: row.failedNow,
+                raw: row.raw,
+                report: &report,
+                acc: &acc
+            )
+        }
+
+        if report.protocolKind == .virtualOrUnknown { report.protocolKind = .nvme }
         return matchedFields > 0 ? report : nil
     }
 
-    private static func firstUnsignedInteger(in text: String) -> UInt64? {
+    /// First integer in a string, accepting "1,234" / "1_234" grouping and stopping at a decimal point.
+    /// Returns nil on overflow instead of crashing.
+    static func firstUnsignedInteger(in text: String) -> UInt64? {
         var digits = ""
         var started = false
         for ch in text {
-            if ch.isNumber {
+            if ch.isASCII && ch.isNumber {
                 digits.append(ch)
                 started = true
-            } else if started && (ch == "," || ch == "_" || ch == ".") {
-                if ch == "." { break }
+            } else if started && (ch == "," || ch == "_") {
                 continue
             } else if started {
                 break
@@ -534,32 +735,80 @@ public enum SmartctlOutputParser {
     }
 
     private static func u64(_ any: Any?) -> UInt64? {
+        if let n = any as? NSNumber {
+            // JSONSerialization numbers: reject negatives and fractions.
+            let d = n.doubleValue
+            guard d >= 0, d == d.rounded(.towardZero) else { return nil }
+            return n.uint64Value
+        }
         if let n = any as? UInt64 { return n }
         if let n = any as? Int { return n >= 0 ? UInt64(n) : nil }
-        if let n = any as? Int64 { return n >= 0 ? UInt64(n) : nil }
-        if let n = any as? NSNumber { return n.int64Value >= 0 ? n.uint64Value : nil }
         return nil
     }
 
     private static func intVal(_ any: Any?) -> Int? {
-        if let n = any as? Int { return n }
         if let n = any as? NSNumber { return n.intValue }
+        if let n = any as? Int { return n }
         return nil
     }
 }
 
+// MARK: - Runner: bridge ladder, per-device cache, hard timeouts
+
 public enum SmartctlReadOnlyRunner {
-    /// Walks the read-only bridge probe ladder (`auto` -> `nvme` -> `sat` -> `sat,16` -> `sntjmicron` -> `sntasmedia` -> `sntrealtek`)
-    /// using the embedded `smartctl` + `drivedb.h` so cooperative USB-NVMe/SATA enclosures unlock with zero external dependencies.
+    /// Per-device memory of which bridge mode works (and which devices answer nothing),
+    /// so refreshes don't relaunch the whole 7-step ladder against a USB enclosure every time.
+    private final class BridgeModeCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var working: [String: SmartctlBridgeMode] = [:]
+        private var unsupportedUntil: [String: Date] = [:]
+
+        func workingMode(_ key: String) -> SmartctlBridgeMode? {
+            lock.lock(); defer { lock.unlock() }
+            return working[key]
+        }
+        func isTemporarilyUnsupported(_ key: String, now: Date) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            guard let until = unsupportedUntil[key] else { return false }
+            return now < until
+        }
+        func remember(_ key: String, mode: SmartctlBridgeMode) {
+            lock.lock(); defer { lock.unlock() }
+            working[key] = mode
+            unsupportedUntil[key] = nil
+        }
+        func markUnsupported(_ key: String, now: Date) {
+            lock.lock(); defer { lock.unlock() }
+            working[key] = nil
+            unsupportedUntil[key] = now.addingTimeInterval(15 * 60)
+        }
+    }
+
+    private static let cache = BridgeModeCache()
+
+    /// Walks the read-only bridge probe ladder (`auto` -> `nvme` -> `sat` -> `sat,16` -> `sntjmicron` -> `sntasmedia` -> `sntrealtek`).
+    /// Every smartctl launch has a hard timeout, so a hung USB bridge can never stall PulseDisk.
     public static func queryDiskReadOnly(
         executablePath: String,
         drivedbPath: String? = nil,
         bsdName: String,
-        isInternal: Bool
+        isInternal: Bool,
+        cacheKey: String? = nil,
+        timeoutSeconds: TimeInterval = 8
     ) -> ParsedSmartctlReport? {
-        let ladder: [SmartctlBridgeMode] = isInternal
+        let key = cacheKey ?? bsdName
+        let now = Date()
+        if !isInternal && cache.isTemporarilyUnsupported(key, now: now) {
+            return nil
+        }
+
+        let baseLadder: [SmartctlBridgeMode] = isInternal
             ? [.auto, .nvme]
             : [.auto, .nvme, .sat, .sat16, .sntjmicron, .sntasmedia, .sntrealtek]
+        var ladder = baseLadder
+        if let known = cache.workingMode(key) {
+            ladder = [known] + baseLadder.filter { $0 != known }
+        }
 
         var blockedFallback: ParsedSmartctlReport? = nil
         for mode in ladder {
@@ -572,29 +821,58 @@ public enum SmartctlReadOnlyRunner {
                 continue
             }
 
-            guard let raw = runProcessSynchronously(executablePath: cmd.executablePath, arguments: cmd.arguments),
-                  let parsed = SmartctlOutputParser.parse(raw, fallbackBSDName: bsdName) else {
+            guard let run = runProcess(executablePath: cmd.executablePath, arguments: cmd.arguments, timeout: timeoutSeconds) else {
+                continue // launch failure or timeout: try the next mode
+            }
+            // Bits 0-1: bad command line / device could not be opened — never trust metrics from this output,
+            // but preserve USB bridge block diagnostics so external enclosures aren't mislabelled as sandboxed.
+            if run.status & 0b11 != 0 {
+                if blockedFallback == nil,
+                   let errParsed = SmartctlOutputParser.parse(run.output, fallbackBSDName: bsdName),
+                   errParsed.usbBridgeBlocked {
+                    blockedFallback = errParsed
+                }
                 continue
             }
 
-            if parsed.percentageUsed != nil || parsed.totalBytesWritten != nil || parsed.smartPassed != nil {
+            guard var parsed = SmartctlOutputParser.parse(run.output, fallbackBSDName: bsdName) else {
+                continue
+            }
+            parsed.smartctlExitStatus = run.status
+            // Bit 3: SMART status says DISK FAILING. Bit 4: a pre-fail attribute is at/below threshold NOW.
+            if run.status & 0b1000 != 0 { parsed.smartPassed = false }
+            if run.status & 0b1_0000 != 0, parsed.failingAttributes.isEmpty {
+                parsed.failingAttributes = ["Pre-fail attribute at threshold"]
+            }
+
+            if parsed.percentageUsed != nil || parsed.totalBytesWritten != nil
+                || parsed.smartPassed != nil || parsed.criticalWarning != nil {
+                cache.remember(key, mode: mode)
                 return parsed
             }
             if parsed.usbBridgeBlocked && blockedFallback == nil {
                 blockedFallback = parsed
             }
         }
+        cache.markUnsupported(key, now: now)
         return blockedFallback
     }
 
-    private static func runProcessSynchronously(executablePath: String, arguments: [String]) -> String? {
+    private final class OutputBox: @unchecked Sendable {
+        var data = Data()
+    }
+
+    /// Runs a process with a hard timeout. stdout is drained on a background thread (no pipe deadlock);
+    /// stderr and stdin go to /dev/null.
+    private static func runProcess(executablePath: String, arguments: [String], timeout: TimeInterval) -> (output: String, status: Int32)? {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: executablePath)
         proc.arguments = arguments
 
         let outPipe = Pipe()
         proc.standardOutput = outPipe
-        proc.standardError = Pipe()
+        proc.standardError = FileHandle.nullDevice
+        proc.standardInput = FileHandle.nullDevice
 
         do {
             try proc.run()
@@ -602,8 +880,23 @@ public enum SmartctlReadOnlyRunner {
             return nil
         }
 
-        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let box = OutputBox()
+        let finished = DispatchSemaphore(value: 0)
+        let reader = outPipe.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async {
+            box.data = reader.readDataToEndOfFile()
+            finished.signal()
+        }
+
+        if finished.wait(timeout: .now() + timeout) == .timedOut {
+            proc.terminate()
+            if finished.wait(timeout: .now() + 1.0) == .timedOut {
+                kill(proc.processIdentifier, SIGKILL)
+                _ = finished.wait(timeout: .now() + 1.0)
+            }
+            return nil
+        }
         proc.waitUntilExit()
-        return String(data: data, encoding: .utf8)
+        return (String(decoding: box.data, as: UTF8.self), proc.terminationStatus)
     }
 }

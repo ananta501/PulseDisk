@@ -86,6 +86,51 @@ static void pd_extract_protocol_characteristics(io_registry_entry_t entry, PDNVM
     if (protoRef) CFRelease(protoRef);
 }
 
+/// True for disk images (.dmg, sparsebundles), RAM disks and other virtual media — never real SSDs.
+static bool pd_is_virtual_media(io_registry_entry_t entry) {
+    bool is_virtual = false;
+
+    CFTypeRef protoRef = IORegistryEntrySearchCFProperty(
+        entry,
+        kIOServicePlane,
+        CFSTR(kIOPropertyProtocolCharacteristicsKey),
+        kCFAllocatorDefault,
+        kIORegistryIterateRecursively | kIORegistryIterateParents
+    );
+    if (protoRef && CFGetTypeID(protoRef) == CFDictionaryGetTypeID()) {
+        CFDictionaryRef dict = (CFDictionaryRef)protoRef;
+        char loc_buf[48] = {0};
+        char type_buf[48] = {0};
+        pd_cfstring_copy(loc_buf, sizeof(loc_buf), CFDictionaryGetValue(dict, CFSTR(kIOPropertyPhysicalInterconnectLocationKey)));
+        pd_cfstring_copy(type_buf, sizeof(type_buf), CFDictionaryGetValue(dict, CFSTR(kIOPropertyPhysicalInterconnectTypeKey)));
+        if (strstr(loc_buf, "File") || strstr(loc_buf, "Virtual") || strstr(loc_buf, "RAM")
+            || strstr(type_buf, "Virtual") || strstr(type_buf, "Disk Image")) {
+            is_virtual = true;
+        }
+    }
+    if (protoRef) CFRelease(protoRef);
+    if (is_virtual) return true;
+
+    // Walk up the service plane looking for disk-image / RAM-disk drivers.
+    io_registry_entry_t cur = entry;
+    IOObjectRetain(cur);
+    for (int depth = 0; depth < 24 && cur != IO_OBJECT_NULL; depth++) {
+        io_name_t cls = {0};
+        if (IOObjectGetClass(cur, cls) == KERN_SUCCESS) {
+            if (strstr(cls, "DiskImage") || strstr(cls, "HDIX") || strstr(cls, "RAMDisk") || strstr(cls, "RamDisk")) {
+                is_virtual = true;
+                break;
+            }
+        }
+        io_registry_entry_t parent = IO_OBJECT_NULL;
+        kern_return_t kr = IORegistryEntryGetParentEntry(cur, kIOServicePlane, &parent);
+        IOObjectRelease(cur);
+        cur = (kr == KERN_SUCCESS) ? parent : IO_OBJECT_NULL;
+    }
+    if (cur != IO_OBJECT_NULL) IOObjectRelease(cur);
+    return is_virtual;
+}
+
 static void pd_populate_descendant_media_and_stats(io_registry_entry_t root_entry, PDNVMeDeviceRecord *rec) {
     io_iterator_t child_iter = IO_OBJECT_NULL;
     if (IORegistryEntryCreateIterator(
@@ -287,11 +332,23 @@ int pd_read_whole_disk_media(PDNVMeDeviceRecord *out_records, int max_records) {
             continue;
         }
 
+        // Disk images, RAM disks and other virtual media are not drives to monitor.
+        if (pd_is_virtual_media(media)) {
+            IOObjectRelease(media);
+            continue;
+        }
+
         PDNVMeDeviceRecord rec;
         memset(&rec, 0, sizeof(rec));
-        rec.is_internal = true;
+        rec.is_internal = false; // only "Internal" from protocol characteristics may promote this
         rec.temperature_celsius = -1;
         snprintf(rec.model, sizeof(rec.model), "%s", media_name);
+
+        CFTypeRef remRef = IORegistryEntryCreateCFProperty(media, CFSTR(kIOMediaRemovableKey), kCFAllocatorDefault, 0);
+        CFTypeRef ejRef = IORegistryEntryCreateCFProperty(media, CFSTR(kIOMediaEjectableKey), kCFAllocatorDefault, 0);
+        rec.is_removable = pd_cfbool(remRef, false) || pd_cfbool(ejRef, false);
+        if (remRef) CFRelease(remRef);
+        if (ejRef) CFRelease(ejRef);
 
         CFTypeRef bsdRef = IORegistryEntryCreateCFProperty(media, CFSTR(kIOBSDNameKey), kCFAllocatorDefault, 0);
         pd_cfstring_copy(rec.bsd_name, sizeof(rec.bsd_name), bsdRef);
@@ -302,6 +359,10 @@ int pd_read_whole_disk_media(PDNVMeDeviceRecord *out_records, int max_records) {
         if (sizeRef) CFRelease(sizeRef);
 
         pd_extract_protocol_characteristics(media, &rec);
+        if (rec.is_removable) {
+            // A card in the built-in SD slot reports "Internal" but is never the boot SSD.
+            rec.is_internal = false;
+        }
 
         io_registry_entry_t parent = IO_OBJECT_NULL;
         if (IORegistryEntryGetParentEntry(media, kIOServicePlane, &parent) == KERN_SUCCESS) {
@@ -331,6 +392,45 @@ int pd_read_whole_disk_media(PDNVMeDeviceRecord *out_records, int max_records) {
 
     IOObjectRelease(iter);
     return count;
+}
+
+int pd_physical_whole_disk_for_bsd(const char *bsd_name, char *out_whole, int out_size) {
+    if (!bsd_name || !out_whole || out_size <= 0) return 0;
+    out_whole[0] = '\0';
+
+    const char *name = bsd_name;
+    if (strncmp(name, "/dev/", 5) == 0) name += 5;
+    if (strncmp(name, "rdisk", 5) == 0) name += 1;
+    if (strncmp(name, "disk", 4) != 0) return 0;
+
+    CFMutableDictionaryRef match = IOBSDNameMatching(kIOMainPortDefault, 0, name);
+    if (!match) return 0;
+    io_service_t start = IOServiceGetMatchingService(kIOMainPortDefault, match); // consumes `match`
+    if (start == IO_OBJECT_NULL) return 0;
+
+    // Walk up: volume -> (APFS container media) -> APFS container -> partition -> physical whole disk.
+    io_registry_entry_t cur = start;
+    int found = 0;
+    for (int depth = 0; depth < 64 && cur != IO_OBJECT_NULL; depth++) {
+        if (IOObjectConformsTo(cur, kIOMediaClass) && !IOObjectConformsTo(cur, "AppleAPFSMedia")) {
+            CFTypeRef wholeRef = IORegistryEntryCreateCFProperty(cur, CFSTR(kIOMediaWholeKey), kCFAllocatorDefault, 0);
+            bool whole = pd_cfbool(wholeRef, false);
+            if (wholeRef) CFRelease(wholeRef);
+            if (whole) {
+                CFTypeRef bsdRef = IORegistryEntryCreateCFProperty(cur, CFSTR(kIOBSDNameKey), kCFAllocatorDefault, 0);
+                pd_cfstring_copy(out_whole, (size_t)out_size, bsdRef);
+                if (bsdRef) CFRelease(bsdRef);
+                found = (out_whole[0] != '\0');
+                break;
+            }
+        }
+        io_registry_entry_t parent = IO_OBJECT_NULL;
+        kern_return_t kr = IORegistryEntryGetParentEntry(cur, kIOServicePlane, &parent);
+        IOObjectRelease(cur);
+        cur = (kr == KERN_SUCCESS) ? parent : IO_OBJECT_NULL;
+    }
+    if (cur != IO_OBJECT_NULL) IOObjectRelease(cur);
+    return found;
 }
 
 bool pd_read_system_boot_and_swap(PDSystemTelemetry *out_telemetry) {

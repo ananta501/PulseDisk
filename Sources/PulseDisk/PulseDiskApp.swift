@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private weak var mainWindow: NSWindow?
+    private var preZoomFrame: NSRect?
     private var statusItem: NSStatusItem?
     private var statusPopover: NSPopover?
 
@@ -93,9 +94,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.minSize = NSSize(width: 1120, height: 680)
-        window.setFrameAutosaveName("PulseDiskMainWindowV4")
+        window.minSize = NSSize(width: 1100, height: 700)
+        window.setFrameAutosaveName("PulseDiskMainWindowV5")
+        if window.frame.width < 1100 || window.frame.height < 700 {
+            var frame = window.frame
+            frame.size.width = max(frame.size.width, 1140)
+            frame.size.height = max(frame.size.height, 740)
+            window.setFrame(frame, display: true)
+        }
         syncWindowAppearance()
+        runScreenshotCaptureIfRequested(window: window)
+    }
+
+    private func runScreenshotCaptureIfRequested(window: NSWindow) {
+        let args = CommandLine.arguments
+        guard let idx = args.firstIndex(of: "--capture-screenshots"), idx + 1 < args.count else { return }
+        let outDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        window.setContentSize(NSSize(width: 1180, height: 760))
+        window.center()
+
+        let tabs: [(DashboardSection, String)] = [
+            (.health, "01-health.png"),
+            (.speedTest, "02-speed-test.png"),
+            (.details, "03-smart.png"),
+            (.activity, "04-activity.png")
+        ]
+
+        Task { @MainActor [weak self, weak window] in
+            // Wait for live telemetry & initial layout to populate
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard let self, let window, let vm = self.viewModel else { return }
+            vm.selectPrimaryInternalDrive()
+
+            for (section, filename) in tabs {
+                vm.activeSection = section
+                try? await Task.sleep(nanoseconds: 550_000_000)
+                if let contentView = window.contentView {
+                    contentView.layoutSubtreeIfNeeded()
+                    let bounds = contentView.bounds
+                    if let rep = contentView.bitmapImageRepForCachingDisplay(in: bounds) {
+                        contentView.cacheDisplay(in: bounds, to: rep)
+                        if let png = rep.representation(using: .png, properties: [:]) {
+                            try? png.write(to: outDir.appendingPathComponent(filename))
+                        }
+                    }
+                }
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// Expands the main window to fill `screen.visibleFrame` (between macOS top menu bar & Dock),
+    /// or restores the previous window frame when double-clicked again.
+    func toggleZoomMainWindow() {
+        guard let win = mainWindow ?? NSApp.keyWindow,
+              let screen = win.screen ?? NSScreen.main else { return }
+        let target = screen.visibleFrame
+        let isAlreadyFilling = abs(win.frame.width - target.width) < 12
+            && abs(win.frame.height - target.height) < 12
+            && abs(win.frame.origin.x - target.origin.x) < 12
+            && abs(win.frame.origin.y - target.origin.y) < 12
+
+        if isAlreadyFilling, let restore = preZoomFrame {
+            preZoomFrame = nil
+            win.setFrame(restore, display: true, animate: true)
+        } else {
+            preZoomFrame = win.frame
+            win.setFrame(target, display: true, animate: true)
+        }
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -255,10 +323,15 @@ struct PulseDiskApp: App {
     var body: some Scene {
         WindowGroup("PulseDisk") {
             PulseDiskMainView(viewModel: viewModel)
+                .frame(minWidth: 1100, idealWidth: 1180, minHeight: 700, idealHeight: 760)
                 .background(
                     StudioWindowObserver { win in
-                        appDelegate.viewModel = viewModel
-                        appDelegate.attachMainWindow(win)
+                        let delegate = appDelegate
+                        delegate.viewModel = viewModel
+                        viewModel.onToggleZoomRequested = { [weak delegate] in
+                            delegate?.toggleZoomMainWindow()
+                        }
+                        delegate.attachMainWindow(win)
                     }
                 )
         }

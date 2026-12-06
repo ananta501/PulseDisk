@@ -126,13 +126,14 @@ struct PulseDiskLeftRail: View {
     private func driveSidebarCard(drive: DriveSnapshot) -> some View {
         let selected = viewModel.selectedDrive?.diskIdentity == drive.diskIdentity
         let capStr = StorageFormatter.bytes(drive.totalCapacityBytes, decimals: 0)
-        let usedFrac = max(0.02, min(1.0, (100.0 - drive.freeSpacePercent) / 100.0))
+        let usedFrac = drive.hasKnownFreeSpace ? max(0.02, min(1.0, (100.0 - drive.freeSpacePercent) / 100.0)) : 0.0
         let freePctInt = Int(drive.freeSpacePercent.rounded())
         let tempText = drive.temperatureCelsius.map { "\($0)°C" } ?? ""
         let metaLine = "\(capStr) · \(drive.isInternal ? "Internal" : "External") · \(drive.bsdName)"
 
         return Button {
             viewModel.selectedDriveID = drive.diskIdentity
+            viewModel.benchmarkErrorMessage = nil
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
@@ -148,16 +149,20 @@ struct PulseDiskLeftRail: View {
 
                     Spacer(minLength: 4)
 
-                    Text("\(drive.overallHealthRating)%")
+                    let isUnknownHealth = drive.overallHealthTier == .unknown
+                    let pillColor = isUnknownHealth ? theme.secondaryText : theme.tierColor(drive.overallHealthTier)
+                    Text(isUnknownHealth ? "N/A" : "\(drive.overallHealthRating)%")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundColor(selected ? .white : theme.emeraldOk)
+                        .foregroundColor(selected ? .white : pillColor)
                         .padding(.horizontal, 6.5)
                         .padding(.vertical, 2)
                         .background(
                             Capsule().fill(
                                 selected
                                     ? Color.white.opacity(0.24)
-                                    : theme.emeraldOk.opacity(theme.isDark ? 0.16 : 0.12)
+                                    : (isUnknownHealth
+                                        ? theme.subtleTrackFill
+                                        : pillColor.opacity(theme.isDark ? 0.16 : 0.12))
                             )
                         )
                 }
@@ -181,7 +186,7 @@ struct PulseDiskLeftRail: View {
                     .frame(height: 4.5)
 
                     HStack {
-                        Text("\(freePctInt)% free")
+                        Text(drive.hasKnownFreeSpace ? "\(freePctInt)% free" : "not mounted")
                         Spacer()
                         if !tempText.isEmpty {
                             Text(tempText)

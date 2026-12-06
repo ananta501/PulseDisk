@@ -28,6 +28,18 @@ PulseDisk presents all of this telemetry in plain English **out of the box with 
 
 ---
 
+## Screenshots
+
+| Health & Lifespan (`⌘1`) | Speed Test (`⌘2`) |
+| :---: | :---: |
+| ![PulseDisk Health & Lifespan](assets/screenshots/01-health.png) | ![PulseDisk Speed Test](assets/screenshots/02-speed-test.png) |
+
+| S.M.A.R.T. Attributes & Trends (`⌘3`) | Activity & Top App Writers (`⌘4`) |
+| :---: | :---: |
+| ![PulseDisk S.M.A.R.T. & Trends](assets/screenshots/03-smart.png) | ![PulseDisk Activity & Swap](assets/screenshots/04-activity.png) |
+
+---
+
 ## Key Capabilities & How PulseDisk Helps You
 
 ### 1. Unified Health & Lifespan Trajectory (`⌘1`)
@@ -70,7 +82,10 @@ Both `PulseDisk.app/Contents/MacOS/PulseDisk` and the embedded `PulseDisk.app/Co
 
 ## First-Launch Gatekeeper & Safe Installation
 
-Because PulseDisk is **100% free community software** signed ad-hoc (without a paid commercial Apple Developer ID subscription), macOS adds a quarantine flag to downloaded `.zip` archives on first launch:
+Because PulseDisk is **100% free community software** signed ad-hoc (without a paid Apple Developer ID subscription), macOS adds a quarantine flag to downloaded `.dmg` / `.zip` releases on first launch:
+
+- **Option A (Recommended):** Open `PulseDisk-1.0.0-AppleSilicon-macOS.dmg` and drag **PulseDisk.app** into **Applications**.
+- **Option B (Terminal / `.zip`):**
 
 ```bash
 # 1. Verify archive integrity
@@ -84,19 +99,36 @@ xattr -dr com.apple.quarantine /Applications/PulseDisk.app
 open /Applications/PulseDisk.app
 ```
 
-If force-launched under Rosetta 2 or on unsupported hardware, PulseDisk detects the environment at runtime, shows a clear advisory banner, and fails closed into safe read-only fallback mode.
+> **Note on External USB Drives:** macOS's built-in USB mass-storage driver blocks S.M.A.R.T. pass-through on most USB enclosures (including Realtek, JMicron, and ASMedia bridges). When S.M.A.R.T. is blocked over USB, PulseDisk displays `N/A` honestly instead of inventing a score — free space monitoring and Speed Test (on writable volumes) continue to work normally. **Thunderbolt 3/4/5 (PCIe NVMe)** enclosures expose native NVMe S.M.A.R.T. automatically on macOS.
 
 ---
 
-## License, Embedded Components & Versioning
+## License, Embedded Components & Credits
 
 - **License (`GPL-3.0-or-later`):** All PulseDisk source code is free and open-source software under the GNU General Public License v3.0 or later ([LICENSE](LICENSE), [COMPLIANCE_AND_SAFETY.md](COMPLIANCE_AND_SAFETY.md), [SECURITY.md](SECURITY.md)).
-- **Embedded `smartmontools 7.5` (`GPL-2.0-or-later`):** Unmodified `arm64` (`minos 13.0`) `smartctl` + `drivedb.h` bundled with full attribution ([Licenses/THIRD_PARTY_NOTICES.md](Licenses/THIRD_PARTY_NOTICES.md)) and complete upstream source archive (`Licenses/smartmontools-7.5/smartmontools-7.5.tar.gz`) per GPL Section 6.
-- **Custom Release Versioning (`./scripts/bump_version.sh`):** Patch rolls `0 → 50`, Minor rolls `0 → 100`, then Major increments `+1`.
+- **Embedded `smartmontools 7.5` (`GPL-2.0-or-later`):** PulseDisk bundles an unmodified `arm64` (`minos 13.0`) build of `smartctl` and `drivedb.h` from the [smartmontools project](https://www.smartmontools.org/) (`Copyright © 2002–2025 Bruce Allen, Christian Franke, smartmontools team`), invoked strictly in read-only mode (`--json=c -a`, never self-test `-t` or state mutation `-s`), with full license notices ([Licenses/THIRD_PARTY_NOTICES.md](Licenses/THIRD_PARTY_NOTICES.md)) and complete upstream source archive (`Licenses/smartmontools-7.5/smartmontools-7.5.tar.gz`) included per GPL Section 6.
+- **macOS System Frameworks:** Uses Apple's public `IOKit` (`IONVMeSMARTInterface`, `IOMedia`, `IOBlockStorageDriver`), Darwin `sysctl`, `libproc`, `SwiftUI`, `AppKit`, and `UserNotifications` frameworks.
+- **Versioning:** Semantic Versioning (`MAJOR.MINOR.PATCH`), bumped manually when cutting a release via `./scripts/bump_version.sh`.
+
+---
+
+## Disclaimer & Limitation of Liability
+
+- **Provided "AS IS":** In accordance with **GNU GPL-3.0 Sections 15 & 16**, PulseDisk is distributed in the hope that it will be useful, **WITHOUT ANY WARRANTY** — without even the implied warranty of merchantability or fitness for a particular purpose. In no event shall the authors or copyright holders be liable for any claim, damages, hardware failure, or data loss arising from use of this software.
+- **Always Keep Backups:** S.M.A.R.T. telemetry and lifespan projections are informational estimates based on hardware counters reported by your drive. Always maintain independent backups (such as Time Machine or an off-site clone).
+- **Read-Only Monitoring vs. Optional Speed Test:** All S.M.A.R.T., health, thermal, and activity collectors are strictly read-only. The **Speed Test** tab writes a temporary benchmark file *only* when you explicitly click **START** on a writable drive and removes it automatically upon completion or stop.
+- **No Affiliation:** PulseDisk is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., smartmontools, or any storage manufacturer.
+
+---
 
 ## Build & Verify From Source
+
+No Xcode installation is required — macOS Command Line Tools (`xcode-select --install`) are sufficient:
 
 ```bash
 # Run full 7-gate unit, read-only safety, M1–M5 portability & Release .app verification suite
 ./scripts/verify_pulsedisk.sh
+
+# Build drag-to-Applications .dmg installer
+./scripts/build_dmg.sh
 ```

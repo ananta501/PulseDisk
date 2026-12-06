@@ -21,8 +21,8 @@ enum TopBarStatusRenderer {
         }
 
         let usedPct = max(0, min(100, Int((100.0 - drive.freeSpacePercent).rounded())))
-        let healthStr = "\(drive.overallHealthRating)%"
-        let lifeStr = drive.ssdLifetimeLeftPercent.map { "\($0)%" } ?? healthStr
+        let healthStr = drive.overallHealthTier == .unknown ? "N/A" : "\(drive.overallHealthRating)%"
+        let lifeStr = drive.ssdLifetimeLeftPercent.map { "\($0)%" } ?? "N/A"
         let tempStr = drive.temperatureCelsius.map { "\($0)°C" } ?? "--°C"
         let paceStr: String = {
             guard let proj = projection else { return "--" }
@@ -265,7 +265,7 @@ struct TopBarPopoverWidgetView: View {
                 telemetryValueRow("SMART Status", value: drive.overallHealthTier.displayTitle, valueColor: theme.tierColor(drive.overallHealthTier), theme: theme)
                 telemetryValueRow("NAND / Drive Temp", value: drive.temperatureCelsius.map { "\($0) °C" } ?? "N/A", theme: theme)
                 telemetryValueRow("Available Spare", value: drive.availableSparePercent.map { "\($0)%" } ?? "N/A", theme: theme)
-                telemetryValueRow("Free Headroom", value: "\(StorageFormatter.bytes(drive.availableCapacityBytes)) (\(String(format: "%.0f%%", drive.freeSpacePercent)))", theme: theme)
+                telemetryValueRow("Free Headroom", value: drive.hasKnownFreeSpace ? "\(StorageFormatter.bytes(drive.availableCapacityBytes)) (\(String(format: "%.0f%%", drive.freeSpacePercent)))" : "Not mounted", theme: theme)
                 if let rt = viewModel.runtime {
                     telemetryValueRow("Unified RAM Swap", value: StorageFormatter.bytes(rt.swapUsedBytes), theme: theme)
                 }

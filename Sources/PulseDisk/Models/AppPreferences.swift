@@ -100,6 +100,8 @@ public struct AppPreferences: Codable, Equatable {
     public var themeMode: AppThemeMode = .auto
     /// Disabled by default! User enables explicitly from Settings (`⌘,`).
     public var enableTopBarWidget: Bool = false
+    /// Disabled by default! User opts in from Settings (`⌘,`).
+    public var enableHealthNotifications: Bool = false
     public var menuBarMetric: MenuBarMetricStyle = .stackedSSDHealth
     public var hideSerialNumbers: Bool = true
     public var freeSpaceWarningPercent: Double = 15.0
@@ -108,6 +110,23 @@ public struct AppPreferences: Codable, Equatable {
     public var customOwnedDays: Double = 365.0
     public var useScenarioWriteOverride: Bool = false
     public var scenarioWriteGBPerDay: Double = 50.0
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        themeMode = try c.decodeIfPresent(AppThemeMode.self, forKey: .themeMode) ?? .auto
+        enableTopBarWidget = try c.decodeIfPresent(Bool.self, forKey: .enableTopBarWidget) ?? false
+        enableHealthNotifications = try c.decodeIfPresent(Bool.self, forKey: .enableHealthNotifications) ?? false
+        menuBarMetric = try c.decodeIfPresent(MenuBarMetricStyle.self, forKey: .menuBarMetric) ?? .stackedSSDHealth
+        hideSerialNumbers = try c.decodeIfPresent(Bool.self, forKey: .hideSerialNumbers) ?? true
+        freeSpaceWarningPercent = try c.decodeIfPresent(Double.self, forKey: .freeSpaceWarningPercent) ?? 15.0
+        tempWarningCelsius = try c.decodeIfPresent(Int.self, forKey: .tempWarningCelsius) ?? 65
+        useCustomOwnedDays = try c.decodeIfPresent(Bool.self, forKey: .useCustomOwnedDays) ?? false
+        customOwnedDays = try c.decodeIfPresent(Double.self, forKey: .customOwnedDays) ?? 365.0
+        useScenarioWriteOverride = try c.decodeIfPresent(Bool.self, forKey: .useScenarioWriteOverride) ?? false
+        scenarioWriteGBPerDay = try c.decodeIfPresent(Double.self, forKey: .scenarioWriteGBPerDay) ?? 50.0
+    }
 
     private static let defaultsKey = "com.local.pulsedisk.preferences.v3"
 

@@ -80,12 +80,13 @@ public enum MacSystemTelemetryCollector {
             isRosettaTranslated: sysRec.is_rosetta_translated,
             bundlePath: bPath,
             isAppTranslocated: translocated,
-            isInstalledInApplications: inApps
+            isInstalledInApplications: inApps,
+            macSetupDate: readMacSetupDate()
         )
 
-        // 3. APFS root & mounted external volume capacities via URLResourceValues (strictly read-only)
+        // 3. Mounted volumes, each mapped to the PHYSICAL disk it lives on (APFS disk3s1s1 -> disk0).
         let rootSpace = readVolumeCapacity(at: URL(fileURLWithPath: "/"))
-        let mountedExternalVolumes = readExternalMountedVolumes()
+        let volumesByDisk = readMountedVolumesByPhysicalDisk()
 
         // 4. Native Apple IOKit NVMe SMART + Whole-Disk Media enumeration
         var nvmeBuffer = [PDNVMeDeviceRecord](repeating: PDNVMeDeviceRecord(), count: 16)
@@ -103,6 +104,9 @@ public enum MacSystemTelemetryCollector {
                 rawRecords.append(m)
             }
         }
+
+        let rootIsMapped = volumesByDisk.values.contains { $0.contains(where: \.isRoot) }
+        var rootFallbackUsed = false
 
         if rawRecords.isEmpty {
             var fallback = PDNVMeDeviceRecord()
@@ -129,7 +133,8 @@ public enum MacSystemTelemetryCollector {
                     executablePath: bin,
                     drivedbPath: smartctlInstall?.drivedbPath,
                     bsdName: bsd,
-                    isInternal: rec.is_internal
+                    isInternal: rec.is_internal,
+                    cacheKey: "\(iokitModel)|\(iokitSerial)|\(rec.capacity_bytes)"
                 )
             }()
 
@@ -149,23 +154,24 @@ public enum MacSystemTelemetryCollector {
             let firmware = nonEmpty(smartctlReport?.firmware) ?? iokitFirmware
             let interconnect = nonEmpty(iokitInterconnect) ?? (rec.is_internal ? "Apple Fabric (NVMe)" : "External Bus")
 
-            let volumeMeta: (name: String, total: UInt64, avail: UInt64) = {
-                if rec.is_internal {
-                    return (
-                        name: rootSpace.name.isEmpty ? "Macintosh HD" : rootSpace.name,
-                        total: max(rec.capacity_bytes, smartctlReport?.capacityBytes ?? 0, rootSpace.total),
-                        avail: rootSpace.available
-                    )
+            // Only volumes that physically live on THIS disk. Never borrow another disk's volume,
+            // never invent free space for an unmounted disk.
+            let diskCapacity = max(rec.capacity_bytes, smartctlReport?.capacityBytes ?? 0)
+            let volume: MountedVolumeInfo? = {
+                if let vols = volumesByDisk[bsd], !vols.isEmpty {
+                    return vols.first(where: \.isRoot) ?? vols.max(by: { $0.total < $1.total })
                 }
-                if let ext = mountedExternalVolumes.first {
-                    return (
-                        name: ext.name,
-                        total: max(rec.capacity_bytes, smartctlReport?.capacityBytes ?? 0, ext.total),
-                        avail: ext.available
-                    )
+                // Safety net: if IOKit could not map "/" to any disk, give it to the first internal non-removable disk.
+                if !rootIsMapped, !rootFallbackUsed, rec.is_internal, !rec.is_removable, rootSpace.total > 0 {
+                    rootFallbackUsed = true
+                    return MountedVolumeInfo(name: rootSpace.name, path: "/", total: rootSpace.total, available: rootSpace.available, isRoot: true)
                 }
-                let total = max(rec.capacity_bytes, smartctlReport?.capacityBytes ?? 0)
-                return (name: model, total: total, avail: total / 2)
+                return nil
+            }()
+            let volumeName: String = {
+                if let v = volume, !v.name.isEmpty { return v.name }
+                if volume?.isRoot == true { return "Macintosh HD" }
+                return model
             }()
 
             let completeness: TelemetryCompleteness = {
@@ -178,6 +184,9 @@ public enum MacSystemTelemetryCollector {
                 if smartctlReport?.smartPassed != nil {
                     return .partialSMART
                 }
+                if !rec.is_internal && smartctlPath != nil {
+                    return .usbBridgeBlocked
+                }
                 return .basicOSOnly
             }()
 
@@ -187,7 +196,7 @@ public enum MacSystemTelemetryCollector {
             let identity = buildStableDiskIdentity(
                 model: model,
                 serial: serial,
-                capacity: volumeMeta.total,
+                capacity: diskCapacity,
                 isInternal: rec.is_internal,
                 bsdName: bsd
             )
@@ -195,7 +204,7 @@ public enum MacSystemTelemetryCollector {
             var draft = DriveSnapshot(
                 diskIdentity: identity,
                 bsdName: bsd,
-                volumeName: volumeMeta.name,
+                volumeName: volumeName,
                 model: model,
                 serialNumber: serial,
                 firmware: firmware,
@@ -206,10 +215,11 @@ public enum MacSystemTelemetryCollector {
                 capturedAt: now,
                 source: source,
                 completeness: completeness,
-                totalCapacityBytes: volumeMeta.total,
-                availableCapacityBytes: volumeMeta.avail,
-                bootBytesRead: rec.boot_bytes_read > 0 ? rec.boot_bytes_read : (rec.is_internal ? sumProcRead : 0),
-                bootBytesWritten: rec.boot_bytes_written > 0 ? rec.boot_bytes_written : (rec.is_internal ? sumProcWritten : 0),
+                totalCapacityBytes: max(diskCapacity, volume?.total ?? 0),
+                availableCapacityBytes: volume?.available ?? 0,
+                // Kernel block-driver counters only. (Per-app sums miss root daemons and include other disks.)
+                bootBytesRead: rec.boot_bytes_read,
+                bootBytesWritten: rec.boot_bytes_written,
                 smartOverallPassed: smartctlReport?.smartPassed ?? (rec.smart_valid ? (rec.critical_warning == 0) : nil),
                 criticalWarningBits: smartctlReport?.criticalWarning ?? (rec.smart_valid ? rec.critical_warning : nil),
                 temperatureCelsius: smartctlReport?.temperatureCelsius ?? (rec.temperature_celsius >= 0 ? Int(rec.temperature_celsius) : nil),
@@ -226,7 +236,14 @@ public enum MacSystemTelemetryCollector {
                 mediaAndIntegrityErrors: smartctlReport?.mediaErrors ?? (rec.smart_valid ? rec.media_errors : nil),
                 errorLogEntries: smartctlReport?.errorLogEntries ?? (rec.smart_valid ? rec.error_log_entries : nil),
                 crcErrorCount: smartctlReport?.crcErrorCount,
-                reallocatedSectors: smartctlReport?.reallocatedSectors
+                reallocatedSectors: smartctlReport?.reallocatedSectors,
+                reportedUncorrectable: smartctlReport?.reportedUncorrectable,
+                pendingSectors: smartctlReport?.pendingSectors,
+                offlineUncorrectable: smartctlReport?.offlineUncorrectable,
+                failingAttributes: smartctlReport.map { $0.failingAttributes.isEmpty ? nil : $0.failingAttributes } ?? nil,
+                freeSpaceKnown: volume != nil,
+                volumeCapacityBytes: volume?.total,
+                mountPath: volume?.path
             )
 
             DriveHealthEvaluator.evaluate(
@@ -248,7 +265,7 @@ public enum MacSystemTelemetryCollector {
         guard let parsed = SmartctlOutputParser.parse(rawText, fallbackBSDName: "disk-imported") else {
             return nil
         }
-        let cap = parsed.capacityBytes > 0 ? parsed.capacityBytes : 512_000_000_000
+        let cap = parsed.capacityBytes // 0 = unknown; never invent a size
         var snap = DriveSnapshot(
             diskIdentity: "pasted-\(parsed.model)-\(parsed.serial)",
             bsdName: parsed.bsdName,
@@ -262,9 +279,11 @@ public enum MacSystemTelemetryCollector {
             isReferenceProfile: false,
             capturedAt: Date(),
             source: .smartctlPasted,
-            completeness: parsed.usbBridgeBlocked ? .usbBridgeBlocked : .fullSMART,
+            completeness: parsed.usbBridgeBlocked
+                ? .usbBridgeBlocked
+                : ((parsed.percentageUsed != nil || parsed.totalBytesWritten != nil) ? .fullSMART : .partialSMART),
             totalCapacityBytes: cap,
-            availableCapacityBytes: UInt64(Double(cap) * 0.55),
+            availableCapacityBytes: 0,
             smartOverallPassed: parsed.smartPassed,
             criticalWarningBits: parsed.criticalWarning,
             temperatureCelsius: parsed.temperatureCelsius,
@@ -281,7 +300,12 @@ public enum MacSystemTelemetryCollector {
             mediaAndIntegrityErrors: parsed.mediaErrors,
             errorLogEntries: parsed.errorLogEntries,
             crcErrorCount: parsed.crcErrorCount,
-            reallocatedSectors: parsed.reallocatedSectors
+            reallocatedSectors: parsed.reallocatedSectors,
+            reportedUncorrectable: parsed.reportedUncorrectable,
+            pendingSectors: parsed.pendingSectors,
+            offlineUncorrectable: parsed.offlineUncorrectable,
+            failingAttributes: parsed.failingAttributes.isEmpty ? nil : parsed.failingAttributes,
+            freeSpaceKnown: false // a pasted report says nothing about this Mac's volumes
         )
         DriveHealthEvaluator.evaluate(snapshot: &snap, previousSnapshot: nil, runtime: runtime)
         return snap
@@ -289,49 +313,109 @@ public enum MacSystemTelemetryCollector {
 
     // MARK: - Private Read-Only Helpers
 
-    private static func readVolumeCapacity(at url: URL) -> (name: String, total: UInt64, available: UInt64) {
-        let keys: Set<URLResourceKey> = [
-            .volumeNameKey,
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeAvailableCapacityKey
-        ]
-        guard let values = try? url.resourceValues(forKeys: keys) else {
-            return ("Macintosh HD", 0, 0)
-        }
-        let name = values.volumeName ?? "Macintosh HD"
-        let total = UInt64(max(0, values.volumeTotalCapacity ?? 0))
-        let importantAvail = values.volumeAvailableCapacityForImportantUsage ?? 0
-        let stdAvail = Int64(values.volumeAvailableCapacity ?? 0)
-        let avail = UInt64(max(0, max(importantAvail, stdAvail)))
-        return (name, total, min(total > 0 ? total : avail, avail))
+    struct MountedVolumeInfo {
+        let name: String
+        let path: String
+        let total: UInt64
+        let available: UInt64
+        let isRoot: Bool
     }
 
-    private static func readExternalMountedVolumes() -> [(name: String, total: UInt64, available: UInt64)] {
-        let keys: [URLResourceKey] = [
-            .volumeNameKey,
-            .volumeIsInternalKey,
-            .volumeIsLocalKey,
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeAvailableCapacityKey
-        ]
-        guard let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) else {
-            return []
+    /// Volume size and REAL free space (statfs free blocks). Purgeable space is excluded on purpose:
+    /// those blocks still hold data, so the SSD cannot use them for wear-levelling until macOS purges them.
+    private static func readVolumeCapacity(at url: URL) -> (name: String, total: UInt64, available: UInt64) {
+        let keys: Set<URLResourceKey> = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey]
+        guard let values = try? url.resourceValues(forKeys: keys) else {
+            return ("", 0, 0)
         }
-        var results: [(String, UInt64, UInt64)] = []
-        for url in urls where url.path.hasPrefix("/Volumes/") {
-            guard let rv = try? url.resourceValues(forKeys: Set(keys)),
-                  rv.volumeIsLocal == true,
-                  rv.volumeIsInternal == false else {
-                continue
+        let total = UInt64(max(0, values.volumeTotalCapacity ?? 0))
+        let avail = UInt64(max(0, values.volumeAvailableCapacity ?? 0))
+        return (values.volumeName ?? "", total, total > 0 ? min(total, avail) : avail)
+    }
+
+    /// Every mounted local volume (including "/"), grouped by the physical whole disk it lives on.
+    private static func readMountedVolumesByPhysicalDisk() -> [String: [MountedVolumeInfo]] {
+        let keys: [URLResourceKey] = [.volumeIsLocalKey, .volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey]
+        var urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        if !urls.contains(where: { $0.path == "/" }) {
+            urls.insert(URL(fileURLWithPath: "/"), at: 0)
+        }
+
+        var result: [String: [MountedVolumeInfo]] = [:]
+        for url in urls {
+            if let rv = try? url.resourceValues(forKeys: [.volumeIsLocalKey]), rv.volumeIsLocal == false {
+                continue // network shares
             }
+            guard let device = mountedFromDevice(path: url.path),
+                  let physical = physicalWholeDisk(forBSD: device) else { continue }
             let cap = readVolumeCapacity(at: url)
-            if cap.total > 0 {
-                results.append(cap)
+            guard cap.total > 0 else { continue }
+            let isRoot = (url.path == "/")
+            result[physical, default: []].append(
+                MountedVolumeInfo(name: cap.name, path: url.path, total: cap.total, available: cap.available, isRoot: isRoot)
+            )
+        }
+        return result
+    }
+
+    /// `statfs` -> "/dev/disk3s1s1" -> "disk3s1s1".
+    private static func mountedFromDevice(path: String) -> String? {
+        var st = statfs()
+        guard statfs(path, &st) == 0 else { return nil }
+        var raw = st.f_mntfromname
+        let capacity = MemoryLayout.size(ofValue: raw)
+        let from = withUnsafePointer(to: &raw) { ptr in
+            ptr.withMemoryRebound(to: CChar.self, capacity: capacity) {
+                String(cString: $0)
             }
         }
-        return results
+        guard from.hasPrefix("/dev/disk") else { return nil }
+        return String(from.dropFirst("/dev/".count))
+    }
+
+    /// Maps any BSD node to its physical whole disk via the IOKit service plane (APFS-aware).
+    public static func physicalWholeDisk(forBSD bsd: String) -> String? {
+        var buf = [CChar](repeating: 0, count: 64)
+        guard pd_physical_whole_disk_for_bsd(bsd, &buf, Int32(buf.count)) == 1 else { return nil }
+        let name = String(cString: buf)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Physical whole disk that holds the folder at `path` (used to label and temperature-match speed tests).
+    public static func physicalWholeDisk(forPath path: String) -> String? {
+        guard let device = mountedFromDevice(path: path) else { return nil }
+        return physicalWholeDisk(forBSD: device)
+    }
+
+    /// When Setup Assistant finished on this Mac. Readable without privileges; nil if unavailable.
+    /// When this Mac was first set up. `.AppleSetupDone` is recreated by every major macOS
+    /// upgrade, so on its own it makes an old Mac look weeks old. InstallHistory.plist keeps
+    /// every install back to first setup (and is not copied by Migration Assistant), so the
+    /// earliest plausible date across both sources is used.
+    private static func readMacSetupDate() -> Date? {
+        macSetupDateCandidates().map { $0.date }.min()
+    }
+
+    public static func macSetupDateCandidates() -> [(source: String, date: Date)] {
+        let floor = Date(timeIntervalSince1970: 1_262_304_000) // 2010-01-01
+        let now = Date()
+        func plausible(_ d: Date?) -> Date? {
+            guard let d, d > floor, d < now else { return nil }
+            return d
+        }
+        var out: [(source: String, date: Date)] = []
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: "/var/db/.AppleSetupDone"),
+           let d = plausible((attrs[.creationDate] as? Date) ?? (attrs[.modificationDate] as? Date)) {
+            out.append(("AppleSetupDone", d))
+        }
+        if let data = FileManager.default.contents(atPath: "/Library/Receipts/InstallHistory.plist"),
+           let items = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [[String: Any]] {
+            let dates = items.compactMap { plausible($0["date"] as? Date) }
+            if let first = dates.min() {
+                out.append(("InstallHistory", first))
+            }
+        }
+        return out
     }
 
     private static func buildStableDiskIdentity(

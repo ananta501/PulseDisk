@@ -200,6 +200,22 @@ struct PulseDiskSettingsAndAboutSheet: View {
                         .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                     }
                     .padding(.vertical, 11)
+
+                    Divider().overlay(theme.hairline)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("macOS health & thermal alerts")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(theme.primaryText)
+                            Text("Notify when a drive overheats, runs low on space, or logs S.M.A.R.T. faults")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        Spacer()
+                        LiquidGlassToggle(isOn: $viewModel.preferences.enableHealthNotifications, theme: theme)
+                    }
+                    .padding(.vertical, 11)
                 }
                 .padding(.horizontal, 16)
                 .liquidGlassCard(isDark: theme.isDark, cornerRadius: 12)

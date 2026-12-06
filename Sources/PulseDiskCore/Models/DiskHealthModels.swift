@@ -269,6 +269,18 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
     public var crcErrorCount: UInt64?
     public var reallocatedSectors: UInt64?
 
+    // SATA failure predictors (Backblaze-strongest) & vendor-threshold failures
+    public var reportedUncorrectable: UInt64?
+    public var pendingSectors: UInt64?
+    public var offlineUncorrectable: UInt64?
+    public var failingAttributes: [String]?
+
+    // Volume mapping: the mounted volume that actually lives on THIS physical disk.
+    // `freeSpaceKnown == false` means no mounted volume (never invent free space).
+    public var freeSpaceKnown: Bool?
+    public var volumeCapacityBytes: UInt64?
+    public var mountPath: String?
+
     // Evaluated Ratings
     public var overallHealthTier: HealthTier
     public var overallHealthRating: Int
@@ -316,6 +328,13 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
         errorLogEntries: UInt64? = nil,
         crcErrorCount: UInt64? = nil,
         reallocatedSectors: UInt64? = nil,
+        reportedUncorrectable: UInt64? = nil,
+        pendingSectors: UInt64? = nil,
+        offlineUncorrectable: UInt64? = nil,
+        failingAttributes: [String]? = nil,
+        freeSpaceKnown: Bool? = nil,
+        volumeCapacityBytes: UInt64? = nil,
+        mountPath: String? = nil,
         overallHealthTier: HealthTier = .unknown,
         overallHealthRating: Int = 100,
         ssdLifetimeLeftPercent: Int? = nil,
@@ -360,6 +379,13 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
         self.errorLogEntries = errorLogEntries
         self.crcErrorCount = crcErrorCount
         self.reallocatedSectors = reallocatedSectors
+        self.reportedUncorrectable = reportedUncorrectable
+        self.pendingSectors = pendingSectors
+        self.offlineUncorrectable = offlineUncorrectable
+        self.failingAttributes = failingAttributes
+        self.freeSpaceKnown = freeSpaceKnown
+        self.volumeCapacityBytes = volumeCapacityBytes
+        self.mountPath = mountPath
         self.overallHealthTier = overallHealthTier
         self.overallHealthRating = overallHealthRating
         self.ssdLifetimeLeftPercent = ssdLifetimeLeftPercent
@@ -373,9 +399,22 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
         totalCapacityBytes > availableCapacityBytes ? (totalCapacityBytes - availableCapacityBytes) : 0
     }
 
+    /// True when free space comes from a real mounted volume on this disk.
+    public var hasKnownFreeSpace: Bool {
+        freeSpaceKnown != false && freeSpaceDenominator > 0
+    }
+
+    private var freeSpaceDenominator: UInt64 {
+        if let vol = volumeCapacityBytes, vol > 0 { return vol }
+        return totalCapacityBytes
+    }
+
+    /// Free space as a share of the mounted volume (APFS container) size.
+    /// Returns 0 when unknown — check `hasKnownFreeSpace` before judging it.
     public var freeSpacePercent: Double {
-        guard totalCapacityBytes > 0 else { return 100.0 }
-        return (Double(availableCapacityBytes) / Double(totalCapacityBytes)) * 100.0
+        guard hasKnownFreeSpace else { return 0 }
+        let pct = (Double(availableCapacityBytes) / Double(freeSpaceDenominator)) * 100.0
+        return min(100.0, max(0.0, pct))
     }
 
     public func redactedSerial(hideSerial: Bool) -> String {
@@ -445,6 +484,8 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
     public let bundlePath: String
     public let isAppTranslocated: Bool
     public let isInstalledInApplications: Bool
+    /// When Setup Assistant finished on this Mac (`/var/db/.AppleSetupDone`). Lower bound for the internal SSD's age.
+    public let macSetupDate: Date?
 
     public init(
         bootDate: Date,
@@ -466,7 +507,8 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
         isRosettaTranslated: Bool = false,
         bundlePath: String = "",
         isAppTranslocated: Bool = false,
-        isInstalledInApplications: Bool = true
+        isInstalledInApplications: Bool = true,
+        macSetupDate: Date? = nil
     ) {
         self.bootDate = bootDate
         self.uptimeSeconds = max(1, uptimeSeconds)
@@ -488,6 +530,7 @@ public struct SystemRuntimeSummary: Equatable, Sendable {
         self.bundlePath = bundlePath
         self.isAppTranslocated = isAppTranslocated
         self.isInstalledInApplications = isInstalledInApplications
+        self.macSetupDate = macSetupDate
     }
 
     public var isAppleMSeriesDetected: Bool {

@@ -6,6 +6,11 @@ struct PulseDiskSelfTest {
     private static var passed = 0
     private static var failed = 0
 
+    private static func approx(_ a: Double?, _ b: Double, _ tol: Double) -> Bool {
+        guard let a else { return false }
+        return abs(a - b) <= tol
+    }
+
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
         if condition() {
             passed += 1
@@ -26,6 +31,13 @@ struct PulseDiskSelfTest {
         testStorageContractBackwardCompatibility()
         testLiveReadOnlySystemTelemetry()
         testSpeedBenchmarkSafetyAndMatrix()
+        testATAUnitConversions()
+        testFailurePredictorsAndOverflow()
+        testHealthRuleCalibration()
+        testFreeSpaceHonesty()
+        testLifespanAccuracy()
+        testLiveVolumeMapping()
+        testLiveSpeedBenchmarkIfRequested()
 
         print("\n==> Summary: \(passed) passed, \(failed) failed")
         if failed > 0 {
@@ -139,6 +151,27 @@ struct PulseDiskSelfTest {
         expect(parsedText?.percentageUsed == 7, "Parses plain-text smartctl Percentage Used")
         expect(parsedText?.availableSpare == 100 && parsedText?.availableSpareThreshold == 99, "Parses plain-text Available Spare & 99% Apple threshold")
         expect(parsedText?.totalBytesWritten == 205_078_125 * 512_000, "Parses comma-formatted plain-text Data Units Written")
+
+        let usbAutoFailJSON = """
+        {
+          "smartctl": {
+            "messages": [{ "string": "/dev/disk4: Unable to detect device type", "severity": "error" }],
+            "exit_status": 1
+          }
+        }
+        """
+        let usbScsiFailJSON = """
+        {
+          "smartctl": {
+            "messages": [{ "string": "/dev/disk4: Type 'sntrealtek': Not a device of type 'scsi'", "severity": "error" }],
+            "exit_status": 1
+          }
+        }
+        """
+        expect(SmartctlOutputParser.parse(usbAutoFailJSON, fallbackBSDName: "disk4")?.usbBridgeBlocked == true,
+               "Detects macOS USB bridge block ('Unable to detect device type')")
+        expect(SmartctlOutputParser.parse(usbScsiFailJSON, fallbackBSDName: "disk4")?.usbBridgeBlocked == true,
+               "Detects macOS USB bridge block ('Not a device of type scsi')")
     }
 
     private static func testLifespanTrajectoryFormulas() {
@@ -148,10 +181,14 @@ struct PulseDiskSelfTest {
         let gbPerDay = (proj.lifetimeBytesPerDay ?? 0) / 1_000_000_000.0
         expect(abs(gbPerDay - 287.67) < 1.0, "Computes daily write pace accurately (got \(String(format: "%.2f", gbPerDay)) GB/day)")
 
+        // "7% used" means somewhere in [7%, 8%): the midpoint 7.5% gives 100 / 7.5 x 1 year = 13.33 years total.
         let totalYrs = proj.ratedTotalLifespanYears ?? 0
-        expect(abs(totalYrs - 14.285) < 0.15, "Computes 100 / 7% = 14.29 years rated horizon (got \(String(format: "%.2f", totalYrs)))")
-        expect(proj.enduranceCeilingTBWBytes == 2_000_000_000_000_000, "256 GB extended flash horizon defaults to 2 PB (2,000 TB)")
-        expect(proj.enduranceCeilingRemainingYears > 17.5 && proj.enduranceCeilingRemainingYears < 18.6, "Computes remaining years to extended 2 PB horizon")
+        expect(abs(totalYrs - 13.33) < 0.05, "Rated horizon uses the 7.5% midpoint: 100 / 7.5 = 13.33 years (got \(String(format: "%.2f", totalYrs)))")
+        // Implied rating = 105 TB / 7.5% = 1.4 PB; ceiling = 1.5 x rating = 2.1 PB (above the 2 PB floor).
+        expect(approx(Double(proj.impliedRatedTBWBytes ?? 0), 1.4e15, 1e12), "Implied rated endurance = 105 TB / 7.5% = 1.40 PB")
+        expect(approx(Double(proj.enduranceCeilingTBWBytes), 2.1e15, 1e12), "Real-world ceiling = 1.5 x rated = 2.10 PB")
+        expect(approx(proj.enduranceCeilingRemainingYears, 18.99, 0.05), "Ceiling remaining = (2.1 PB - 105 TB) / (287.67 GB x 365.25) = 18.99 years (got \(String(format: "%.2f", proj.enduranceCeilingRemainingYears)))")
+        expect(proj.enduranceCeilingRemainingYears >= (proj.ratedRemainingYears ?? 0), "Ceiling is never shorter than the rated life")
     }
 
     private static func testHealthScoringAndCompletenessSeparation() {
@@ -307,5 +344,307 @@ struct PulseDiskSelfTest {
             endTempCelsius: 38
         )
         expect(sampleRes.workloadReadiness.allSatisfy(\.passed), "Fast Apple Silicon NVMe passes all 4 pro workload readiness checks")
+    }
+
+    // MARK: - Gate 8: ATA unit conversions (vendor attribute names from drivedb.h)
+
+    private static func ataJSON(_ rows: [(id: Int, name: String, value: Int, thresh: Int, raw: UInt64, whenFailed: String)], blockSize: Int? = nil, devStats: [(String, UInt64)] = []) -> String {
+        let table = rows.map { r in
+            "{\"id\":\(r.id),\"name\":\"\(r.name)\",\"value\":\(r.value),\"worst\":\(r.value),\"thresh\":\(r.thresh),\"when_failed\":\"\(r.whenFailed)\",\"raw\":{\"value\":\(r.raw)}}"
+        }.joined(separator: ",")
+        let lbs = blockSize.map { ",\"logical_block_size\":\($0)" } ?? ""
+        let ds = devStats.isEmpty ? "" : ",\"ata_device_statistics\":{\"pages\":[{\"number\":1,\"table\":[" + devStats.map { "{\"name\":\"\($0.0)\",\"value\":\($0.1)}" }.joined(separator: ",") + "]}]}"
+        return "{\"device\":{\"name\":\"/dev/disk4\",\"type\":\"sat\",\"protocol\":\"ATA\"},\"model_name\":\"TEST SATA SSD\",\"serial_number\":\"S1\",\"smart_status\":{\"passed\":true}\(lbs)\(ds),\"ata_smart_attributes\":{\"table\":[\(table)]}}"
+    }
+
+    private static func testATAUnitConversions() {
+        print("\n-- Gate 8: SATA Write Counter Units (32 MiB / GiB / GB / LBA) --")
+        let intel = SmartctlOutputParser.parse(ataJSON([(241, "Host_Writes_32MiB", 100, 0, 1_000_000, "")]))
+        expect(intel?.totalBytesWritten == 1_000_000 * 33_554_432, "Intel Host_Writes_32MiB: 1,000,000 units = 33.55 TB (was 512 MB)")
+
+        let wd = SmartctlOutputParser.parse(ataJSON([(241, "Total_Writes_GiB", 100, 0, 10_000, "")]))
+        expect(wd?.totalBytesWritten == 10_000 * 1_073_741_824, "WD Total_Writes_GiB uses binary GiB (2^30), not 10^9")
+
+        let kingston = SmartctlOutputParser.parse(ataJSON([(241, "Lifetime_Wts_Frm_Hst_GB", 100, 0, 5_000, "")]))
+        expect(kingston?.totalBytesWritten == 5_000 * 1_000_000_000, "Decimal *_GB counters use 10^9")
+
+        let samsung512 = SmartctlOutputParser.parse(ataJSON([(241, "Total_LBAs_Written", 99, 0, 2_000_000_000, "")]))
+        expect(samsung512?.totalBytesWritten == 2_000_000_000 * 512, "Total_LBAs_Written defaults to 512-byte sectors")
+        let samsung4k = SmartctlOutputParser.parse(ataJSON([(241, "Total_LBAs_Written", 99, 0, 2_000_000_000, "")], blockSize: 4096))
+        expect(samsung4k?.totalBytesWritten == 2_000_000_000 * 4096, "Total_LBAs_Written honours a 4096-byte logical sector size")
+
+        let nand = SmartctlOutputParser.parse(ataJSON([(241, "Sectors_Written_to_NAND", 100, 0, 9_999, "")]))
+        expect(nand?.totalBytesWritten == nil, "NAND-side counters are not mistaken for host writes")
+
+        let crucial = SmartctlOutputParser.parse(ataJSON([
+            (202, "Percent_Lifetime_Remain", 97, 1, 3, ""),
+            (246, "Total_LBAs_Written", 100, 0, 80_000_000_000, "")
+        ]))
+        expect(crucial?.percentageUsed == 3, "Crucial #202 Percent_Lifetime_Remain 97 -> 3% used")
+        expect(crucial?.totalBytesWritten == 80_000_000_000 * 512, "Crucial #246 Total_LBAs_Written is read")
+
+        let devstat = SmartctlOutputParser.parse(ataJSON(
+            [(241, "Total_LBAs_Written", 99, 0, 1, ""), (177, "Wear_Leveling_Count", 90, 0, 50, "")],
+            devStats: [("Logical Sectors Written", 4_374_373_928), ("Percentage Used Endurance Indicator", 4)]
+        ))
+        expect(devstat?.totalBytesWritten == 4_374_373_928 * 512, "ATA Device Statistics 'Logical Sectors Written' wins over vendor attributes")
+        expect(devstat?.percentageUsed == 4, "Device Statistics endurance indicator wins over #177")
+
+        let samsungWear = SmartctlOutputParser.parse(ataJSON([(177, "Wear_Leveling_Count", 92, 0, 120, "")]))
+        expect(samsungWear?.percentageUsed == 8, "Samsung #177 Wear_Leveling_Count 92 -> 8% used")
+
+        let plain = """
+        Device Model:     INTEL SSDSC2BB480G4
+        Serial Number:    BTWL123
+        Sector Sizes:     512 bytes logical, 4096 bytes physical
+        SMART overall-health self-assessment test result: PASSED
+        ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+          5 Reallocated_Sector_Ct   0x0032   100   100   000    Old_age   Always       -       0
+        194 Temperature_Celsius     0x0022   072   072   000    Old_age   Always       -       28 (Min/Max 20/45)
+        233 Media_Wearout_Indicator 0x0032   095   095   000    Old_age   Always       -       0
+        241 Host_Writes_32MiB       0x0032   100   100   000    Old_age   Always       -       123,456
+        """
+        let pt = SmartctlOutputParser.parse(plain)
+        expect(pt?.protocolKind == .ata, "Plain-text SATA report is recognised as ATA")
+        expect(pt?.totalBytesWritten == 123_456 * 33_554_432, "Plain-text attribute table: Host_Writes_32MiB converted correctly")
+        expect(pt?.percentageUsed == 5 && pt?.temperatureCelsius == 28 && pt?.reallocatedSectors == 0, "Plain-text #233 wear, #194 temperature and #5 parsed")
+    }
+
+    // MARK: - Gate 9: Failure predictors and overflow safety
+
+    private static func testFailurePredictorsAndOverflow() {
+        print("\n-- Gate 9: SATA Failure Predictors & Overflow Safety --")
+        let parsed = SmartctlOutputParser.parse(ataJSON([
+            (187, "Reported_Uncorrect", 100, 0, 2, ""),
+            (197, "Current_Pending_Sector", 100, 0, 1, ""),
+            (198, "Offline_Uncorrectable", 100, 0, 0, ""),
+            (5, "Reallocated_Sector_Ct", 5, 10, 300, "now")
+        ]))
+        expect(parsed?.reportedUncorrectable == 2 && parsed?.pendingSectors == 1 && parsed?.offlineUncorrectable == 0, "Parses #187, #197, #198")
+        expect(parsed?.failingAttributes == ["Reallocated_Sector_Ct"], "Detects an attribute FAILING_NOW (value 5 <= threshold 10)")
+
+        if let p = parsed {
+            var snap = DriveSnapshot(
+                diskIdentity: "sata-test", bsdName: "disk4", volumeName: "T", model: p.model, serialNumber: "S1",
+                firmware: "", interconnect: "USB", protocolKind: .ata, isInternal: false, source: .smartctlJSON,
+                completeness: .fullSMART, totalCapacityBytes: 480_000_000_000, availableCapacityBytes: 200_000_000_000,
+                smartOverallPassed: true, reallocatedSectors: p.reallocatedSectors,
+                reportedUncorrectable: p.reportedUncorrectable, pendingSectors: p.pendingSectors,
+                offlineUncorrectable: p.offlineUncorrectable,
+                failingAttributes: p.failingAttributes, freeSpaceKnown: true, volumeCapacityBytes: 480_000_000_000
+            )
+            DriveHealthEvaluator.evaluate(snapshot: &snap)
+            expect(snap.overallHealthTier == .failed && snap.overallHealthRating <= 29, "A threshold failure makes the drive Failed with a score of 29 or less")
+            expect(snap.findings.contains { $0.id == "pending_sectors" }, "Pending sectors produce a finding with a reason")
+        }
+
+        let hugeNVMe = """
+        {"device":{"name":"/dev/disk0","protocol":"NVMe"},"model_name":"X",
+         "nvme_smart_health_information_log":{"critical_warning":0,"percentage_used":1,"data_units_written":40000000000000}}
+        """
+        let huge = SmartctlOutputParser.parse(hugeNVMe)
+        expect(huge != nil && huge?.totalBytesWritten == nil, "Overflowing data_units_written is dropped instead of crashing")
+        let hugeText = SmartctlOutputParser.parse("Model Number: X\nData Units Written: 99,999,999,999,999,999,999 [?]")
+        expect(hugeText?.totalBytesWritten == nil, "Overflowing pasted value is dropped instead of crashing")
+        expect(SmartctlUnits.multiply(UInt64.max / 2, 3) == nil && SmartctlUnits.multiply(4, 5) == 20, "Overflow-safe multiply")
+    }
+
+    // MARK: - Gate 10: Health rules
+
+    private static func evaluated(_ mutate: (inout DriveSnapshot) -> Void) -> DriveSnapshot {
+        var snap = makeCalibrationDrive()
+        mutate(&snap)
+        DriveHealthEvaluator.evaluate(snapshot: &snap)
+        return snap
+    }
+
+    private static func testHealthRuleCalibration() {
+        print("\n-- Gate 10: Health Rules (critical bits, spare, heat, score/verdict agreement) --")
+        let hot = evaluated { $0.criticalWarningBits = 0x02 }
+        expect(hot.overallHealthTier == .warning, "Temperature critical bit (0x02) is a warning, not Failed")
+        expect(hot.overallHealthRating <= 89, "Warning drives never show a score above 89 (got \(hot.overallHealthRating))")
+
+        let spareBelow = evaluated { $0.criticalWarningBits = 0x01 }
+        expect(spareBelow.overallHealthTier == .preFail, "Spare-below-threshold bit (0x01) is Pre-fail")
+        let readOnly = evaluated { $0.criticalWarningBits = 0x08 }
+        expect(readOnly.overallHealthTier == .failed && readOnly.overallHealthRating <= 29, "Read-only bit (0x08) is Failed, score 29 or less")
+
+        expect(DriveHealthEvaluator.spareSeverity(spare: 100, threshold: 99) == .ok, "Apple 100% spare / 99% threshold is OK")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 98, threshold: 99) == .warning, "Apple 98% spare is a warning, not Failed")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 70, threshold: 99) == .preFail, "Apple 70% spare is Pre-fail")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 40, threshold: 99) == .failed, "Apple 40% spare is Failed")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 9, threshold: 10) == .failed, "Standard 9% spare under 10% threshold is Failed")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 14, threshold: 10) == .preFail, "Standard 14% spare (within 5 of threshold) is Pre-fail")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 25, threshold: 10) == .warning, "Standard 25% spare is a warning")
+        expect(DriveHealthEvaluator.spareSeverity(spare: 60, threshold: 10) == .ok, "Standard 60% spare is OK")
+        let lowSpare = evaluated { $0.availableSparePercent = 70 }
+        expect(lowSpare.findings.contains { $0.id == "available-spare" }, "Every non-OK spare level explains itself with a finding")
+
+        let veryHot = evaluated { $0.temperatureCelsius = 82 }
+        expect(veryHot.overallHealthTier == .warning, "82 °C is a warning (heat throttles; it is not a failure sign)")
+
+        let media = evaluated { $0.mediaAndIntegrityErrors = 12 }
+        expect(media.overallHealthTier == .failed, "10+ media errors are Failed")
+    }
+
+    // MARK: - Gate 11: Free space is never invented
+
+    private static func testFreeSpaceHonesty() {
+        print("\n-- Gate 11: Free Space Honesty --")
+        let unmounted = evaluated {
+            $0.freeSpaceKnown = false
+            $0.availableCapacityBytes = 0
+        }
+        expect(!unmounted.hasKnownFreeSpace, "Unmounted drive reports free space as unknown")
+        expect(!unmounted.findings.contains { $0.id == "low-free-space" }, "Unknown free space never triggers a low-space warning")
+        expect(unmounted.overallHealthTier == .ok, "Unknown free space does not change the health verdict")
+
+        let tight = evaluated {
+            $0.freeSpaceKnown = true
+            $0.volumeCapacityBytes = 200_000_000_000
+            $0.availableCapacityBytes = 10_000_000_000 // 5% of the volume
+        }
+        expect(approx(tight.freeSpacePercent, 5.0, 0.001), "Free % is measured against the volume size (10 GB of 200 GB = 5%)")
+        expect(tight.findings.contains { $0.id == "low-free-space" } && tight.overallHealthTier == .warning, "5% free is a warning with a finding")
+        expect(tight.overallHealthRating <= 89, "Low free space lowers the score to match the warning")
+
+        let pasted = MacSystemTelemetryCollector.snapshotFromPastedSmartctl("""
+        Model Number: SAMSUNG MZVL21T0
+        SMART overall-health self-assessment test result: PASSED
+        Percentage Used: 2%
+        """)
+        expect(pasted?.hasKnownFreeSpace == false && pasted?.totalCapacityBytes == 0, "Pasted reports get no invented capacity or free space")
+    }
+
+    // MARK: - Gate 12: Lifespan accuracy
+
+    private static func testLifespanAccuracy() {
+        print("\n-- Gate 12: Lifespan Accuracy (coarse % used, snapshot windows, Mac age) --")
+        let now = Date()
+        var mac = makeCalibrationDrive()
+        mac.referenceDaysActive = nil
+        mac.percentageUsed = 1
+        mac.totalBytesWritten = 39_600_000_000_000
+        mac.totalCapacityBytes = 500_000_000_000
+        mac.powerOnHours = 1_348
+        mac.capturedAt = now
+
+        let setup400 = SystemRuntimeSummary(
+            bootDate: now.addingTimeInterval(-4.5 * 86_400), uptimeSeconds: 4.5 * 86_400, physicalRAMBytes: 18_000_000_000,
+            swapTotalBytes: 0, swapUsedBytes: 0, swapFreeBytes: 0, swapEncrypted: true,
+            sumProcessBytesWritten: 0, sumProcessBytesRead: 0, smartctlPath: nil,
+            macSetupDate: now.addingTimeInterval(-400 * 86_400)
+        )
+        let p = LifespanProjector.project(snapshot: mac, runtime: setup400, now: now)
+        expect(approx(p.activeDays, 400, 0.01), "Internal SSD age uses the Mac's setup date (400 days), not power-on hours / 9.5")
+        expect(approx(p.effectiveBytesPerDay, 39.6e12 / 400, 1e6), "Lifetime rate = 39.6 TB / 400 days = 99 GB a day")
+        expect(approx(Double(p.impliedRatedTBWBytes ?? 0), 39.6e12 / 0.015, 1e9), "1% used -> rating = 39.6 TB / 1.5% = 2.64 PB (midpoint)")
+        expect(p.ratedEstimateIsRough, "1% used is flagged as a rough estimate")
+        expect(p.enduranceCeilingRemainingYears >= (p.ratedRemainingYears ?? 0), "Ceiling >= rated life (was 31 yrs vs 50+ yrs before)")
+
+        // Short snapshot window (10 h) must NOT drive the estimate; a 4-day window must.
+        var old10h = mac
+        old10h.capturedAt = now.addingTimeInterval(-10 * 3600)
+        old10h.totalBytesWritten = 39_600_000_000_000 - 72_000_000_000 // 72 GB in 10 h (a busy afternoon)
+        let shortWin = LifespanProjector.project(snapshot: mac, historyForDisk: [old10h], runtime: setup400, now: now)
+        expect(approx(shortWin.snapshotWindowHours, 10, 0.01) && approx(shortWin.effectiveBytesPerDay, 39.6e12 / 400, 1e6),
+               "A 10-hour snapshot window is shown but not used (would have scaled to 173 GB a day)")
+
+        var old4d = mac
+        old4d.capturedAt = now.addingTimeInterval(-4 * 86_400)
+        old4d.totalBytesWritten = 39_600_000_000_000 - 240_000_000_000 // 240 GB in 4 days
+        let longWin = LifespanProjector.project(snapshot: mac, historyForDisk: [old4d], runtime: setup400, now: now)
+        expect(approx(longWin.effectiveBytesPerDay, 60e9, 1e6), "A 4-day snapshot window is used: 240 GB / 4 days = 60 GB a day")
+
+        // No calendar anchor + short uptime: estimated lifetime beats a 12-hour boot window.
+        var ext = mac
+        ext.isInternal = false
+        ext.bootBytesWritten = 50_000_000_000
+        let shortBoot = SystemRuntimeSummary(
+            bootDate: now.addingTimeInterval(-12 * 3600), uptimeSeconds: 12 * 3600, physicalRAMBytes: 18_000_000_000,
+            swapTotalBytes: 0, swapUsedBytes: 0, swapFreeBytes: 0, swapEncrypted: true,
+            sumProcessBytesWritten: 0, sumProcessBytesRead: 0, smartctlPath: nil
+        )
+        let pe = LifespanProjector.project(snapshot: ext, runtime: shortBoot, now: now)
+        expect(approx(pe.activeDays, 1_348 / 9.5, 0.01) && pe.effectiveBasisLabel.contains("lifetime"),
+               "Without a setup date, a 12-hour restart window is not trusted over the lifetime average")
+
+        // Reinstalled Mac: setup 14 days ago, but the SSD has 1,349 power-on hours (56 days awake).
+        var reinstalled = mac
+        reinstalled.powerOnHours = 1_349
+        reinstalled.bootBytesWritten = 180_000_000_000 // 180 GB in 4.5 days since boot
+        let setup14 = SystemRuntimeSummary(
+            bootDate: now.addingTimeInterval(-4.5 * 86_400), uptimeSeconds: 4.5 * 86_400, physicalRAMBytes: 18_000_000_000,
+            swapTotalBytes: 0, swapUsedBytes: 0, swapFreeBytes: 0, swapEncrypted: true,
+            sumProcessBytesWritten: 0, sumProcessBytesRead: 0, smartctlPath: nil,
+            macSetupDate: now.addingTimeInterval(-14 * 86_400)
+        )
+        let pr = LifespanProjector.project(snapshot: reinstalled, runtime: setup14, now: now)
+        expect(approx(pr.effectiveBytesPerDay, 40e9, 1e6) && pr.effectiveBasisLabel.contains("restart"),
+               "Reinstalled Mac: uses the measured since-restart pace (180 GB / 4.5 days = 40 GB a day), not 39.6 TB / 56 days = 707 GB a day")
+        expect(pr.activeDaysSourceLabel.contains("at least"), "Reinstalled Mac: age is shown as a lower bound")
+
+        var fresh = mac
+        fresh.percentageUsed = 0
+        fresh.totalBytesWritten = 4_340_000_000_000
+        fresh.totalCapacityBytes = 4_000_000_000_000
+        let pf = LifespanProjector.project(snapshot: fresh, runtime: setup400, now: now)
+        expect((pf.impliedRatedTBWBytes ?? 0) >= 2_400_000_000_000_000 && (pf.impliedRatedTBWBytes ?? 0) >= 434_000_000_000_000,
+               "0% used -> rating is at least max(industry 2.4 PB, 100x written)")
+    }
+
+    // MARK: - Gate 13: Live volume mapping on this Mac
+
+    private static func testLiveVolumeMapping() {
+        print("\n-- Gate 13: Live Volume -> Physical Disk Mapping --")
+        guard let rootDisk = MacSystemTelemetryCollector.physicalWholeDisk(forPath: "/") else {
+            expect(false, "Maps / to a physical disk")
+            return
+        }
+        expect(rootDisk.hasPrefix("disk"), "Maps / (APFS volume) to physical disk \(rootDisk)")
+        let bundle = MacSystemTelemetryCollector.collectAllReadOnly()
+        let boot = bundle.drives.first { $0.bsdName == rootDisk }
+        expect(boot != nil, "The boot SSD (\(rootDisk)) is in the drive list")
+        expect(boot?.hasKnownFreeSpace == true && (boot?.freeSpacePercent ?? -1) > 0 && (boot?.freeSpacePercent ?? 101) < 100,
+               "Boot SSD free space is real: \(String(format: "%.1f", boot?.freeSpacePercent ?? -1))% of \(StorageFormatter.bytes(boot?.volumeCapacityBytes ?? 0))")
+        let names = bundle.drives.map(\.volumeName)
+        expect(names.filter { $0 == boot?.volumeName }.count == 1, "No phantom second '\(boot?.volumeName ?? "?")' drive (disk images and SD cards excluded)")
+        for d in bundle.drives {
+            print("     \(d.bsdName)  \(d.isInternal ? "internal" : "external")  \(d.volumeName)  \(d.model)  free:\(d.hasKnownFreeSpace ? String(format: "%.1f%%", d.freeSpacePercent) : "n/a")  written:\(d.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? "n/a")  used:\(d.percentageUsed.map { "\($0)%" } ?? "n/a")  tier:\(d.overallHealthTier.rawValue) \(d.overallHealthRating)")
+        }
+        if let b = boot {
+            let p = LifespanProjector.project(snapshot: b, runtime: bundle.runtime)
+            print("     lifespan: age \(Int(p.activeDays)) d (\(p.activeDaysSourceLabel)); rate \(StorageFormatter.gbPerDay(fromBytesPerDay: p.effectiveBytesPerDay)) (\(p.effectiveBasisLabel)); rated \(StorageFormatter.years(p.ratedRemainingYears ?? p.industryRemainingYears)); ceiling \(StorageFormatter.years(p.enduranceCeilingRemainingYears))")
+            expect(p.enduranceCeilingRemainingYears >= (p.ratedRemainingYears ?? 0), "Live: ceiling >= rated life")
+            let ageDF = DateFormatter(); ageDF.dateFormat = "yyyy-MM-dd"
+            let cands = MacSystemTelemetryCollector.macSetupDateCandidates()
+            for c in cands { print("     setup-date source \(c.source): \(ageDF.string(from: c.date))") }
+            print("     power-on hours: \(b.powerOnHours.map(String.init) ?? "n/a")")
+            if let earliest = cands.map({ $0.date }).min() {
+                expect(bundle.runtime.macSetupDate == earliest, "Mac age uses the earliest setup record (survives macOS upgrades)")
+            }
+        }
+    }
+
+    // MARK: - Gate 14: Real 256 MB speed test (opt-in: PULSEDISK_SELFTEST_BENCH=1)
+
+    private static func testLiveSpeedBenchmarkIfRequested() {
+        guard ProcessInfo.processInfo.environment["PULSEDISK_SELFTEST_BENCH"] == "1" else { return }
+        print("\n-- Gate 14: Live 256 MB Speed Test --")
+        do {
+            let res = try DiskSpeedBenchmarkService.runBenchmark(
+                stressSize: .quick256MB,
+                shouldCancel: { false },
+                onProgress: { _ in }
+            )
+            print(String(format: "     %@: write %.0f MB/s · read %.0f MB/s · 4K write %.1f · 4K read %.1f MB/s",
+                         res.targetVolumeName, res.sequentialWriteMBps, res.sequentialReadMBps, res.random4KWriteMBps, res.random4KReadMBps))
+            expect(res.sequentialWriteMBps > 50 && res.sequentialReadMBps > 50, "Sequential results are real numbers")
+            expect(res.random4KReadMBps > 1 && res.random4KWriteMBps > 1, "4K results are real numbers (every I/O checked)")
+            let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: DiskSpeedBenchmarkService.defaultCacheDirectory().path)) ?? []
+            expect(!leftovers.contains { $0.hasPrefix("pulsedisk-bench-") }, "Temporary benchmark file was deleted")
+        } catch {
+            expect(false, "Speed test ran: \(error.localizedDescription)")
+        }
     }
 }

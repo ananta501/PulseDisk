@@ -32,19 +32,22 @@ public enum DriveHealthEvaluator {
             }
         }
 
-        // 1. Critical Warning Bits (NVMe Log 0x02 Byte 0)
+        // 1. Critical Warning Bits (NVMe Log 0x02 Byte 0) — severity per bit, not "any bit = failed".
+        //    0x02 (temperature) clears when the drive cools, so it is a warning, not a failure.
         if let cw = snapshot.criticalWarningBits {
-            let status: HealthTier = (cw == 0) ? .ok : .failed
+            let status = criticalWarningSeverity(cw)
             if cw != 0 {
-                escalate(.failed)
-                healthDeductions += 60
+                escalate(status)
+                healthDeductions += deduction(for: status)
                 findings.append(
                     DiagnosticFinding(
                         id: "nvme-critical-warning",
-                        severity: .failed,
-                        title: "NVMe Critical Warning Flag Active (0x\(String(format: "%02X", cw)))",
+                        severity: status,
+                        title: "Drive raised a critical warning (0x\(String(format: "%02X", cw)))",
                         detail: decodeCriticalWarningBits(cw),
-                        actionStep: "Back up all critical files immediately (Time Machine or external clone) and schedule hardware service."
+                        actionStep: status == .warning
+                            ? "Let the drive cool and check airflow; this clears by itself once the temperature drops."
+                            : "Back up all important files now (Time Machine or a clone) and arrange service."
                     )
                 )
             }
@@ -52,15 +55,15 @@ public enum DriveHealthEvaluator {
                 SMARTIndicator(
                     id: "critical_warning",
                     name: "Critical Warning",
-                    formattedValue: String(format: "0x%02X (%@)", cw, cw == 0 ? "Clear" : "Active Alert"),
+                    formattedValue: String(format: "0x%02X (%@)", cw, cw == 0 ? "Clear" : "Active"),
                     rawNumericValue: UInt64(cw),
-                    healthScore: cw == 0 ? 100 : 10,
+                    healthScore: cw == 0 ? 100 : (status == .warning ? 70 : 10),
                     status: status,
                     category: .preFailSafety,
                     isPreFailCritical: true,
-                    plainExplanation: "Bitmask of immediate hardware emergencies reported by the NVMe controller (spare depletion, thermal critical, media read-only, or volatile memory failure).",
-                    technicalNote: "A value of 0x00 confirms zero critical controller alerts.",
-                    recommendation: cw == 0 ? "Controller reports normal operating safety." : "Immediate full backup required."
+                    plainExplanation: "Emergency flags from the NVMe controller: spare blocks low, too hot, reliability degraded, read-only mode, or backup-power failure.",
+                    technicalNote: cw == 0 ? "0x00 means no alarms." : decodeCriticalWarningBits(cw),
+                    recommendation: cw == 0 ? "No alarms." : (status == .warning ? "Let it cool." : "Back up immediately.")
                 )
             )
         }
@@ -136,59 +139,52 @@ public enum DriveHealthEvaluator {
             snapshot.lifetimeLevel = .unknown
         }
 
-        // 3. Available Spare & Threshold (True Pre-Fail Reserve Block Pool)
+        // 3. Available Spare vs. the controller's own threshold.
         if let spare = snapshot.availableSparePercent {
             let threshold = snapshot.availableSpareThresholdPercent ?? 10
-            let status: HealthTier
-            if spare < threshold {
-                status = .failed
-                escalate(.failed)
-                healthDeductions += 55
+            let status = spareSeverity(spare: spare, threshold: threshold)
+            if status != .ok {
+                escalate(status)
+                healthDeductions += deduction(for: status)
+                let title: String
+                let action: String
+                switch status {
+                case .failed:
+                    title = "Spare blocks nearly used up (\(spare)% left)"
+                    action = "Back up now and replace the drive or service the Mac."
+                case .preFail:
+                    title = "Spare blocks running low (\(spare)% left)"
+                    action = "Back up now and check this again every week."
+                default:
+                    title = "Spare blocks are being used (\(spare)% left)"
+                    action = "Normal for an older drive. Keep backups current and watch this value."
+                }
                 findings.append(
                     DiagnosticFinding(
-                        id: "spare-below-threshold",
-                        severity: .failed,
-                        title: "Available Spare Dropped Below Threshold (\(spare)% < \(threshold)%)",
-                        detail: "Reserve NAND flash blocks used to replace worn cells are exhausted below the controller's safety threshold.",
-                        actionStep: "Back up immediately and replace drive / service Mac."
+                        id: "available-spare",
+                        severity: status,
+                        title: title,
+                        detail: "The drive keeps reserve flash to replace worn cells. Its warning level is \(threshold)%.",
+                        actionStep: action
                     )
                 )
-            } else if spare <= threshold && threshold < 95 && spare < 95 {
-                status = .preFail
-                escalate(.preFail)
-                healthDeductions += 35
-            } else if spare < 90 && threshold == 99 {
-                // Note: Apple Silicon SSDs often report Available Spare = 100%, Threshold = 99%!
-                // Only warn when spare actually drops below 100% on Apple's 99%-threshold controllers.
-                status = .preFail
-                escalate(.preFail)
-                healthDeductions += 35
-                findings.append(
-                    DiagnosticFinding(
-                        id: "apple-spare-drop",
-                        severity: .preFail,
-                        title: "Reserve Flash Pool Degrading (\(spare)% Available)",
-                        detail: "Spare replacement NAND blocks have dropped significantly.",
-                        actionStep: "Verify backups and watch for Media & Data Integrity Errors."
-                    )
-                )
-            } else {
-                status = .ok
             }
 
             indicators.append(
                 SMARTIndicator(
                     id: "available_spare",
                     name: "Available Spare Blocks",
-                    formattedValue: "\(spare)% (Threshold: \(threshold)%)",
+                    formattedValue: "\(spare)% (warning level \(threshold)%)",
                     rawNumericValue: UInt64(max(0, spare)),
                     healthScore: max(0, min(100, spare)),
                     status: status,
                     category: .preFailSafety,
                     isPreFailCritical: true,
-                    plainExplanation: "Percentage of factory-provisioned spare NAND flash blocks still healthy and ready to replace retiring cells.",
-                    technicalNote: "Apple Silicon SSD controllers normally report 100% Available Spare with a 99% threshold when healthy.",
-                    recommendation: status == .ok ? "Full reserve block pool intact." : "Back up important data immediately."
+                    plainExplanation: "Share of the factory reserve flash still available to replace worn cells.",
+                    technicalNote: threshold >= 90
+                        ? "Apple SSDs report a 99% warning level, so any use of spare blocks trips it. PulseDisk judges these drives by the spare value itself."
+                        : "The drive flags itself as critical when spare falls below \(threshold)%.",
+                    recommendation: status == .ok ? "Reserve pool intact." : "Keep backups current."
                 )
             )
         }
@@ -343,6 +339,60 @@ public enum DriveHealthEvaluator {
             )
         }
 
+        // 6b. SATA failure predictors (#187, #197, #198) — the strongest single predictors of drive failure.
+        let sataCounters: [(id: String, name: String, value: UInt64?, explain: String)] = [
+            ("reported_uncorrect", "Reported Uncorrectable Errors (#187)", snapshot.reportedUncorrectable,
+             "Reads the drive could not fix with error correction."),
+            ("pending_sectors", "Pending Sectors (#197)", snapshot.pendingSectors,
+             "Unreadable sectors waiting to be remapped."),
+            ("offline_uncorrectable", "Offline Uncorrectable (#198)", snapshot.offlineUncorrectable,
+             "Sectors that failed the drive's own background scan.")
+        ]
+        for counter in sataCounters {
+            guard let value = counter.value else { continue }
+            let status: HealthTier = value == 0 ? .ok : (value < 10 ? .preFail : .failed)
+            if value > 0 {
+                escalate(status)
+                healthDeductions += deduction(for: status)
+                findings.append(
+                    DiagnosticFinding(
+                        id: counter.id,
+                        severity: status,
+                        title: "\(value) \(counter.name.components(separatedBy: " (").first ?? counter.name)",
+                        detail: counter.explain,
+                        actionStep: "Back up now. If this number grows, replace the drive."
+                    )
+                )
+            }
+            indicators.append(
+                SMARTIndicator(
+                    id: counter.id,
+                    name: counter.name,
+                    formattedValue: "\(value)",
+                    rawNumericValue: value,
+                    healthScore: value == 0 ? 100 : (value < 10 ? 35 : 5),
+                    status: status,
+                    category: .preFailSafety,
+                    isPreFailCritical: true,
+                    plainExplanation: counter.explain
+                )
+            )
+        }
+
+        if let failing = snapshot.failingAttributes, !failing.isEmpty {
+            escalate(.failed)
+            healthDeductions += deduction(for: .failed)
+            findings.append(
+                DiagnosticFinding(
+                    id: "attribute-threshold-failed",
+                    severity: .failed,
+                    title: "Drive reports a value past its failure threshold",
+                    detail: "The drive's own firmware flags: \(failing.joined(separator: ", ")).",
+                    actionStep: "Back up immediately and replace the drive."
+                )
+            )
+        }
+
         if let crc = snapshot.crcErrorCount, crc > 0 {
             escalate(.warning)
             healthDeductions += 8
@@ -373,35 +423,35 @@ public enum DriveHealthEvaluator {
         // 7. Temperature, Power-On Hours, Power Cycles & Unsafe Shutdowns
         var thermalSpaceScore = 100
         if let temp = snapshot.temperatureCelsius {
-            let tempStatus: HealthTier
-            if temp >= 78 {
-                tempStatus = .preFail
-                escalate(.preFail)
+            // Heat slows a drive down (throttling) but is not itself a sign of failure: warning at most.
+            let severeHeat = max(78, tempWarningCelsius + 10)
+            let tempStatus: HealthTier = temp >= tempWarningCelsius ? .warning : .ok
+            if temp >= severeHeat {
+                escalate(.warning)
                 thermalSpaceScore -= 45
+                healthDeductions += 10
                 findings.append(
                     DiagnosticFinding(
                         id: "ssd-overheating",
-                        severity: .preFail,
-                        title: "Critical SSD Temperature (\(temp) °C)",
-                        detail: "Sustained temperatures above 75 °C trigger heavy NVMe thermal throttling and accelerate charge leakage.",
-                        actionStep: "Improve airflow or add a heatsink to external Thunderbolt/USB4 enclosures."
+                        severity: .warning,
+                        title: "Drive is very hot (\(temp) °C)",
+                        detail: "Above about 75 °C NVMe drives slow themselves down to cool off. Long periods this hot also shorten data retention.",
+                        actionStep: "Improve airflow, or add a heatsink to an external enclosure."
                     )
                 )
             } else if temp >= tempWarningCelsius {
-                tempStatus = .warning
                 escalate(.warning)
                 thermalSpaceScore -= 22
+                healthDeductions += 5
                 findings.append(
                     DiagnosticFinding(
                         id: "ssd-warm",
                         severity: .warning,
-                        title: "Elevated Drive Temperature (\(temp) °C)",
-                        detail: "Drive is running warm; NVMe controllers typically begin thermal throttling around 70 °C.",
-                        actionStep: "Check enclosure ventilation during sustained video renders or large transfers."
+                        title: "Drive is running warm (\(temp) °C)",
+                        detail: "Above your \(tempWarningCelsius) °C warning level. Many NVMe drives start throttling around 70 °C.",
+                        actionStep: "Check ventilation during long exports or large copies."
                     )
                 )
-            } else {
-                tempStatus = .ok
             }
 
             indicators.append(
@@ -468,17 +518,19 @@ public enum DriveHealthEvaluator {
 
         // 8. Free-Space Monitoring & Write Amplification Guard
         let freePct = snapshot.freeSpacePercent
-        if snapshot.totalCapacityBytes > 0 && freePct < freeSpaceWarningPercent {
-            let lowSeverity: HealthTier = freePct < 7.0 ? .preFail : .warning
+        if snapshot.hasKnownFreeSpace && freePct < freeSpaceWarningPercent {
+            // Low space speeds up wear but does not mean the hardware is failing: warning only.
+            let lowSeverity: HealthTier = .warning
             escalate(lowSeverity)
             thermalSpaceScore -= (freePct < 7.0 ? 35 : 18)
+            healthDeductions += (freePct < 7.0 ? 10 : 5)
             findings.append(
                 DiagnosticFinding(
                     id: "low-free-space",
                     severity: lowSeverity,
                     title: String(format: "Low Free Storage Headroom (%.1f%% Free — %@ Available)", freePct, StorageFormatter.bytes(snapshot.availableCapacityBytes)),
                     detail: "When an SSD drops below 10–15% free space, APFS & NAND garbage collection must repeatedly shuffle partially full blocks (Write Amplification), accelerating SSD wear and slowing macOS swap.",
-                    actionStep: "Keep at least 15% (\(StorageFormatter.bytes(UInt64(Double(snapshot.totalCapacityBytes) * 0.15)))) free on your SSD to minimize write amplification."
+                    actionStep: "Keep at least \(Int(freeSpaceWarningPercent))% (\(StorageFormatter.bytes(UInt64(Double(snapshot.volumeCapacityBytes ?? snapshot.totalCapacityBytes) * freeSpaceWarningPercent / 100.0)))) free to minimise write amplification."
                 )
             )
         }
@@ -508,7 +560,7 @@ public enum DriveHealthEvaluator {
                     severity: .unknown,
                     title: "External USB Bridge Blocks S.M.A.R.T. Pass-Through",
                     detail: "macOS's user-space USB stack or your enclosure's bridge chip filtered S.M.A.R.T. commands. This is an enclosure limitation, NOT a failing SSD.",
-                    actionStep: "Thunderbolt 3/4/5 enclosures expose native NVMe S.M.A.R.T. automatically; cooperative USB-NVMe chips work when smartmontools (`brew install smartmontools`) is installed."
+                    actionStep: "Thunderbolt 3/4/5 enclosures expose native NVMe S.M.A.R.T. on macOS automatically. macOS's built-in USB driver blocks S.M.A.R.T. pass-through on most USB enclosures; free space and Speed Test still work normally."
                 )
             )
         case .basicOSOnly:
@@ -531,13 +583,64 @@ public enum DriveHealthEvaluator {
         if snapshot.smartOverallPassed == false {
             escalate(.failed)
             healthDeductions += 70
+            if !findings.contains(where: { $0.severity == .failed }) {
+                findings.append(
+                    DiagnosticFinding(
+                        id: "smart-overall-failed",
+                        severity: .failed,
+                        title: "The drive's own health check says FAILED",
+                        detail: "The drive's firmware reports that its overall S.M.A.R.T. self-assessment did not pass.",
+                        actionStep: "Back up immediately and replace the drive."
+                    )
+                )
+            }
         }
 
         snapshot.overallHealthTier = worstTier
-        snapshot.overallHealthRating = max(0, min(100, 100 - healthDeductions))
+        // The score must agree with the verdict: a "Needs attention" drive can't show 100.
+        let tierCap: Int
+        switch worstTier {
+        case .ok, .unknown: tierCap = 100
+        case .warning: tierCap = 89
+        case .preFail: tierCap = 59
+        case .failed: tierCap = 29
+        }
+        snapshot.overallHealthRating = max(0, min(tierCap, 100 - healthDeductions))
         snapshot.thermalAndSpaceRating = max(10, min(100, thermalSpaceScore))
         snapshot.indicators = indicators
         snapshot.findings = findings
+    }
+
+    /// Severity of an NVMe critical-warning bitmask (NVMe 1.4, Log Page 0x02 byte 0).
+    public static func criticalWarningSeverity(_ bits: UInt8) -> HealthTier {
+        if bits == 0 { return .ok }
+        if bits & 0x04 != 0 || bits & 0x08 != 0 || bits & 0x20 != 0 { return .failed } // reliability degraded, read-only, PMR read-only
+        if bits & 0x01 != 0 { return .preFail }                                       // spare below threshold
+        return .warning                                                               // 0x02 temperature, 0x10 volatile backup
+    }
+
+    /// Spare-block severity. Standard drives use their own threshold (usually 10%). Apple-style
+    /// controllers report a 99% threshold, so they are judged on the absolute spare value instead.
+    public static func spareSeverity(spare: Int, threshold: Int) -> HealthTier {
+        if threshold >= 90 {
+            if spare < 50 { return .failed }
+            if spare < 80 { return .preFail }
+            if spare < threshold { return .warning }
+            return .ok
+        }
+        if spare < threshold { return .failed }
+        if spare <= threshold + 5 { return .preFail }
+        if spare <= threshold + 20 { return .warning }
+        return .ok
+    }
+
+    private static func deduction(for tier: HealthTier) -> Int {
+        switch tier {
+        case .failed: return 60
+        case .preFail: return 35
+        case .warning: return 12
+        case .ok, .unknown: return 0
+        }
     }
 
     private static func decodeCriticalWarningBits(_ bits: UInt8) -> String {
@@ -547,6 +650,7 @@ public enum DriveHealthEvaluator {
         if (bits & 0x04) != 0 { reasons.append("NVM subsystem reliability degraded due to media/internal errors") }
         if (bits & 0x08) != 0 { reasons.append("Media placed in read-only mode") }
         if (bits & 0x10) != 0 { reasons.append("Volatile memory backup device failed") }
+        if (bits & 0x20) != 0 { reasons.append("Persistent memory region placed in read-only mode") }
         return reasons.isEmpty ? "Controller asserted non-zero critical warning bitmask." : reasons.joined(separator: "; ") + "."
     }
 }

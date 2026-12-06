@@ -102,10 +102,12 @@ private struct ShareableHealthCardView: View {
                 }
 
                 // 4 Key Metrics Grid
+                let hasSmart = snapshot.overallHealthTier != .unknown
+                let hasWearOrTBW = snapshot.percentageUsed != nil || snapshot.totalBytesWritten != nil
                 HStack(spacing: 12) {
                     metricTile(
                         label: "OVERALL HEALTH",
-                        value: "\(snapshot.overallHealthRating)%",
+                        value: hasSmart ? "\(snapshot.overallHealthRating)%" : "N/A",
                         sub: snapshot.overallHealthTier.shortBadge,
                         color: accent,
                         theme: theme
@@ -119,15 +121,18 @@ private struct ShareableHealthCardView: View {
                     )
                     metricTile(
                         label: "TOTAL WRITTEN",
-                        value: snapshot.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? StorageFormatter.bytes(snapshot.bootBytesWritten),
-                        sub: snapshot.totalBytesWritten != nil ? "Lifetime TBW" : "Since Boot",
+                        value: snapshot.totalBytesWritten.map { StorageFormatter.bytes($0) }
+                            ?? (snapshot.bootBytesWritten > 0 ? StorageFormatter.bytes(snapshot.bootBytesWritten) : "N/A"),
+                        sub: snapshot.totalBytesWritten != nil
+                            ? "Lifetime TBW"
+                            : (snapshot.bootBytesWritten > 0 ? "Since Boot" : "Not reported"),
                         color: theme.systemBlueAccent,
                         theme: theme
                     )
                     metricTile(
                         label: "DAILY WRITE PACE",
-                        value: StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay),
-                        sub: "\(StorageFormatter.bytes(projection.annualProjectedWriteBytes))/yr",
+                        value: hasWearOrTBW ? StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay) : "N/A",
+                        sub: hasWearOrTBW ? "\(StorageFormatter.bytes(projection.annualProjectedWriteBytes))/yr" : "No S.M.A.R.T.",
                         color: theme.amberWarn,
                         theme: theme
                     )
@@ -135,16 +140,18 @@ private struct ShareableHealthCardView: View {
 
                 // Trajectory Box
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("LIFESPAN TRAJECTORY PROJECTION")
+                    Text(hasWearOrTBW ? "LIFESPAN TRAJECTORY PROJECTION" : "S.M.A.R.T. TELEMETRY STATUS")
                         .font(.system(size: 10, weight: .bold))
                         .tracking(0.6)
                         .foregroundColor(theme.sectionHeaderText)
 
-                    Text(projection.plainHeadline)
+                    Text(hasWearOrTBW ? projection.plainHeadline : "S.M.A.R.T. wear telemetry is not exposed over this USB bridge")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(theme.primaryText)
 
-                    Text(projection.plainExplanation)
+                    Text(hasWearOrTBW
+                         ? projection.plainExplanation
+                         : "macOS's built-in USB driver blocks S.M.A.R.T. pass-through on most USB enclosures. Thunderbolt 3/4/5 enclosures expose native NVMe S.M.A.R.T. automatically.")
                         .font(.system(size: 11))
                         .foregroundColor(theme.secondaryText)
                         .lineLimit(2)
@@ -157,7 +164,9 @@ private struct ShareableHealthCardView: View {
 
                 // Footer
                 HStack {
-                    Text("Free Space: \(StorageFormatter.bytes(snapshot.availableCapacityBytes)) / \(StorageFormatter.bytes(snapshot.totalCapacityBytes)) (\(String(format: "%.0f%%", snapshot.freeSpacePercent)))")
+                    Text(snapshot.hasKnownFreeSpace
+                         ? "Free Space: \(StorageFormatter.bytes(snapshot.availableCapacityBytes)) / \(StorageFormatter.bytes(snapshot.volumeCapacityBytes ?? snapshot.totalCapacityBytes)) (\(String(format: "%.0f%%", snapshot.freeSpacePercent)))"
+                         : "Free Space: not mounted")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(theme.secondaryText)
                     Spacer()

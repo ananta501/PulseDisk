@@ -158,6 +158,17 @@ public enum DiskBenchmarkError: Error, LocalizedError {
 public enum DiskSpeedBenchmarkService {
     private static let tempPrefix = "pulsedisk-bench-"
 
+    /// Folder used when testing a drive by its mount point (e.g. "/Volumes/T7/.PulseDiskBenchmark").
+    public static func benchmarkDirectory(onVolumeAt mountPath: String) -> URL {
+        if mountPath == "/" { return defaultCacheDirectory() }
+        return URL(fileURLWithPath: mountPath, isDirectory: true).appendingPathComponent(".PulseDiskBenchmark", isDirectory: true)
+    }
+
+    /// Name of the volume that actually holds `directory` (what the result is labelled with).
+    public static func volumeName(containing directory: URL) -> String? {
+        (try? directory.resourceValues(forKeys: [.volumeNameKey]))?.volumeName
+    }
+
     public static func defaultCacheDirectory() -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -193,6 +204,7 @@ public enum DiskSpeedBenchmarkService {
         targetVolumeName: String = "Macintosh HD",
         stressSize: BenchmarkStressSize,
         startTempCelsius: Int? = nil,
+        previousReadMBps: Double = 0,
         readCurrentTemp: (@Sendable () -> Int?)? = nil,
         shouldCancel: @escaping @Sendable () -> Bool,
         onProgress: @escaping @Sendable (BenchmarkProgressUpdate) -> Void
@@ -203,8 +215,8 @@ public enum DiskSpeedBenchmarkService {
 
         // Ensure comfortable free space headroom (at least 2x stress size + 512 MB safety buffer)
         let requiredFree = stressSize.totalBytes * 2 + 512_000_000
-        if let vals = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) {
-            let avail = UInt64(max(vals.volumeAvailableCapacityForImportantUsage ?? 0, Int64(vals.volumeAvailableCapacity ?? 0)))
+        if let vals = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityKey]) {
+            let avail = UInt64(max(0, vals.volumeAvailableCapacity ?? 0))
             if avail > 0 && avail < requiredFree {
                 throw DiskBenchmarkError.insufficientFreeSpace(requiredBytes: requiredFree, availableBytes: avail)
             }
@@ -215,6 +227,9 @@ public enum DiskSpeedBenchmarkService {
 
         defer {
             _ = Darwin.unlink(cPath)
+            if dir.lastPathComponent == ".PulseDiskBenchmark" {
+                _ = Darwin.rmdir(dir.path) // only succeeds if empty; never removes user files
+            }
         }
 
         let fd = Darwin.open(cPath, O_CREAT | O_RDWR | O_TRUNC, S_IRUSR | S_IWUSR)
@@ -250,6 +265,11 @@ public enum DiskSpeedBenchmarkService {
 
         for idx in 0..<totalChunks {
             if shouldCancel() { throw DiskBenchmarkError.cancelled }
+            // Stamp every 4 KiB block with its chunk index so no two blocks repeat
+            // (controllers that compress or de-duplicate would otherwise report inflated speeds).
+            for block in 0..<(chunkSize / 4096) {
+                u64Ptr[block * 512] = UInt64(idx) &* 0x9E3779B97F4A7C15 ^ UInt64(block)
+            }
             var remaining = chunkSize
             var offset = 0
             while remaining > 0 {
@@ -266,7 +286,7 @@ public enum DiskSpeedBenchmarkService {
                     phase: .writingSequential,
                     progress: 0.45 * Double(idx + 1) / Double(totalChunks),
                     liveWriteMBps: seqWriteMBps,
-                    liveReadMBps: 0,
+                    liveReadMBps: previousReadMBps,
                     liveRandom4KWriteMBps: 0,
                     liveRandom4KReadMBps: 0
                 ))
@@ -275,6 +295,20 @@ public enum DiskSpeedBenchmarkService {
         _ = Darwin.fsync(fd)
         let writeElapsed = max(0.001, CFAbsoluteTimeGetCurrent() - writeStart)
         seqWriteMBps = (Double(writtenBytes) / 1_000_000.0) / writeElapsed
+
+        // Clean visual WRITE -> READ handshake (outside both timers so measured MB/s is 100% pure):
+        // Lock final WRITE reading, illuminate READ dial at 0.0 MB/s, then sweep READ up from zero.
+        onProgress(BenchmarkProgressUpdate(
+            phase: .readingSequential,
+            progress: 0.45,
+            liveWriteMBps: seqWriteMBps,
+            liveReadMBps: 0,
+            liveRandom4KWriteMBps: 0,
+            liveRandom4KReadMBps: 0
+        ))
+        if shouldCancel() { throw DiskBenchmarkError.cancelled }
+        Thread.sleep(forTimeInterval: 0.22)
+        if shouldCancel() { throw DiskBenchmarkError.cancelled }
 
         // Phase 2: Sequential Read (0.45 -> 0.85)
         _ = Darwin.lseek(fd, 0, SEEK_SET)
@@ -312,31 +346,50 @@ public enum DiskSpeedBenchmarkService {
         let readElapsed = max(0.001, CFAbsoluteTimeGetCurrent() - readStart)
         seqReadMBps = (Double(readBytes) / 1_000_000.0) / readElapsed
 
-        // Phase 3: 4K Random Read & Write Probe (0.85 -> 0.98)
+        // Phase 3: 4K random read & write at queue depth 1 (0.85 -> 0.98).
+        // Time-boxed so fast and slow drives both get a stable sample; every I/O result is checked.
         let block4K = 4096
-        let opsCount = 1500
         let maxOffsetBlocks = max(1, Int(writtenBytes / UInt64(block4K)) - 1)
-
-        let randReadStart = CFAbsoluteTimeGetCurrent()
+        let phaseBudget: CFAbsoluteTime = 1.5
+        let minOps = 500
+        let maxOps = 50_000
         var rng: UInt64 = 0x123456789ABCDEF1
-        for i in 0..<opsCount {
-            if i % 250 == 0 && shouldCancel() { throw DiskBenchmarkError.cancelled }
+        func nextOffset() -> off_t {
             rng = rng &* 6364136223846793005 &+ 1442695040888963407
-            let pos = off_t(Int(rng % UInt64(maxOffsetBlocks)) * block4K)
-            _ = Darwin.pread(fd, readBuf, block4K, pos)
+            return off_t(Int((rng >> 11) % UInt64(maxOffsetBlocks)) * block4K)
+        }
+
+        var readOps = 0
+        let randReadStart = CFAbsoluteTimeGetCurrent()
+        while readOps < maxOps && (readOps < minOps || CFAbsoluteTimeGetCurrent() - randReadStart < phaseBudget) {
+            if readOps % 250 == 0 && shouldCancel() { throw DiskBenchmarkError.cancelled }
+            let n = Darwin.pread(fd, readBuf, block4K, nextOffset())
+            if n != block4K { throw DiskBenchmarkError.ioFailed(n < 0 ? errno : EIO) }
+            readOps += 1
         }
         let randReadElapsed = max(0.001, CFAbsoluteTimeGetCurrent() - randReadStart)
-        let rand4KReadMBps = (Double(opsCount * block4K) / 1_000_000.0) / randReadElapsed
+        let rand4KReadMBps = (Double(readOps * block4K) / 1_000_000.0) / randReadElapsed
 
+        onProgress(BenchmarkProgressUpdate(
+            phase: .random4K,
+            progress: 0.92,
+            liveWriteMBps: seqWriteMBps,
+            liveReadMBps: seqReadMBps,
+            liveRandom4KWriteMBps: 0,
+            liveRandom4KReadMBps: rand4KReadMBps
+        ))
+
+        var writeOps = 0
         let randWriteStart = CFAbsoluteTimeGetCurrent()
-        for i in 0..<opsCount {
-            if i % 250 == 0 && shouldCancel() { throw DiskBenchmarkError.cancelled }
-            rng = rng &* 6364136223846793005 &+ 1442695040888963407
-            let pos = off_t(Int(rng % UInt64(maxOffsetBlocks)) * block4K)
-            _ = Darwin.pwrite(fd, writeBuf, block4K, pos)
+        while writeOps < maxOps && (writeOps < minOps || CFAbsoluteTimeGetCurrent() - randWriteStart < phaseBudget) {
+            if writeOps % 250 == 0 && shouldCancel() { throw DiskBenchmarkError.cancelled }
+            let n = Darwin.pwrite(fd, writeBuf, block4K, nextOffset())
+            if n != block4K { throw DiskBenchmarkError.ioFailed(n < 0 ? errno : EIO) }
+            writeOps += 1
         }
+        _ = Darwin.fsync(fd) // count the flush, like the sequential write phase
         let randWriteElapsed = max(0.001, CFAbsoluteTimeGetCurrent() - randWriteStart)
-        let rand4KWriteMBps = (Double(opsCount * block4K) / 1_000_000.0) / randWriteElapsed
+        let rand4KWriteMBps = (Double(writeOps * block4K) / 1_000_000.0) / randWriteElapsed
 
         onProgress(BenchmarkProgressUpdate(
             phase: .cleaningUp,
@@ -349,7 +402,7 @@ public enum DiskSpeedBenchmarkService {
 
         let endTemp = readCurrentTemp?()
         return DiskSpeedBenchmarkResult(
-            targetVolumeName: targetVolumeName,
+            targetVolumeName: volumeName(containing: dir) ?? targetVolumeName,
             stressSizeMB: stressSize.rawValue,
             sequentialWriteMBps: seqWriteMBps,
             sequentialReadMBps: seqReadMBps,

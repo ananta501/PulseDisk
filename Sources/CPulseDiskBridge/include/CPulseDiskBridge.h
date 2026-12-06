@@ -37,6 +37,8 @@ typedef struct PDNVMeDeviceRecord {
     uint64_t unsafe_shutdowns;
     uint64_t media_errors;
     uint64_t error_log_entries;
+
+    bool is_removable;   /* SD cards, USB sticks: never the boot SSD, even in a built-in slot */
 } PDNVMeDeviceRecord;
 
 typedef struct PDSystemTelemetry {
@@ -67,6 +69,10 @@ int pd_read_nvme_smart_devices(PDNVMeDeviceRecord *out_records, int max_records)
 
 /// Strictly read-only: enumerates whole-disk physical IOMedia nodes (for non-NVMe or fallback metadata).
 int pd_read_whole_disk_media(PDNVMeDeviceRecord *out_records, int max_records);
+
+/// Strictly read-only: resolves any BSD node (volume `disk3s1s1`, partition `disk4s2`, or whole disk)
+/// to the PHYSICAL whole disk it lives on (e.g. APFS `disk3s1s1` -> `disk0`). Returns 1 on success.
+int pd_physical_whole_disk_for_bsd(const char *bsd_name, char *out_whole, int out_size);
 
 /// Strictly read-only: reads kern.boottime, hw.memsize, and vm.swapusage via Darwin sysctl.
 bool pd_read_system_boot_and_swap(PDSystemTelemetry *out_telemetry);

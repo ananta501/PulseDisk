@@ -36,12 +36,21 @@ public struct LifespanProjection: Equatable, Sendable {
     public let enduranceCeilingRemainingYears: Double
 
     public let annualProjectedWriteBytes: UInt64
+    /// True when "% used" is too coarse (under 5%) for the rated estimate to be more than a rough guide.
+    public let ratedEstimateIsRough: Bool
     public let plainHeadline: String
     public let plainExplanation: String
 }
 
 public enum LifespanProjector {
-    /// Computes 3 SSD lifespan & daily write trajectory models plus historical per-drive snapshot delta trend extrapolation.
+    /// Minimum snapshot window before a measured trend replaces long-run averages.
+    /// Shorter windows over-weight one busy afternoon (a 10-hour window was being scaled to 24 hours).
+    public static let minimumTrendWindowHours: Double = 72
+    /// Minimum uptime before the "since restart" rate is trusted (boot itself writes a lot).
+    public static let minimumBootWindowDays: Double = 2
+    private static let daysPerYear = 365.25
+
+    /// Computes SSD lifespan from the drive's own wear counter plus a daily write rate, and explains which inputs were used.
     public static func project(
         snapshot: DriveSnapshot,
         historyForDisk: [DriveSnapshot] = [],
@@ -50,127 +59,138 @@ public enum LifespanProjector {
         customDailyWriteGBOverride: Double? = nil,
         now: Date = Date()
     ) -> LifespanProjection {
-        // 1. Determine Active Ownership / Usage Days
-        let (activeDays, activeSource): (Double, String) = {
+        // 1. How long this drive has been in use. Power-on hours exclude sleep, so poh/24 is a LOWER bound on age.
+        let pohDays: Double? = snapshot.powerOnHours.flatMap { $0 > 0 ? Double($0) / 24.0 : nil }
+        let (activeDays, activeSource, ageIsReliable): (Double, String, Bool) = {
             if let refDays = snapshot.referenceDaysActive, refDays > 0 {
-                return (refDays, "Calibration Period (\(Int(refDays))d)")
+                return (refDays, "calibration period (\(Int(refDays)) days)", true)
             }
             if let customDays = userOwnedDaysOverride, customDays >= 1 {
-                return (customDays, "Configured Mac Age (\(Int(customDays))d)")
+                return (customDays, "your Mac age setting (\(Int(customDays)) days)", true)
             }
-            // Check earliest saved local snapshot if >= 3 days old, else estimate from Power-On Hours
+            if snapshot.isInternal, let setup = runtime?.macSetupDate {
+                let setupDays = max(1.0, now.timeIntervalSince(setup) / 86_400.0)
+                if let poh = pohDays, poh > setupDays + 1 {
+                    // More powered-on time than days since setup: macOS was erased/reinstalled (or the Mac
+                    // was bought used), so the drive is older than the setup date. Power-on hours exclude
+                    // sleep, so this is only a lower bound on age; a lifetime average from it overstates the pace.
+                    return (poh, "at least \(Int(poh)) days (power-on hours; macOS was set up again \(Int(setupDays)) days ago)", false)
+                }
+                return (setupDays, "days since this Mac was set up (\(Int(setupDays)))", true)
+            }
             if let poh = snapshot.powerOnHours, poh > 0 {
-                // Typical daily driver runs ~8-10 active controller hours/day; guard minimum calendar span >= poh/24
-                let calendarEst = max(Double(poh) / 24.0, Double(poh) / 9.5)
-                return (max(1.0, calendarEst), "Estimated from \(poh) Power-On Hrs")
+                // No calendar anchor: assume about 9.5 powered hours per day (estimate, labelled as such).
+                let est = max(Double(poh) / 24.0, Double(poh) / 9.5)
+                return (max(1.0, est), "estimated age from \(poh) power-on hours", false)
             }
-            return (365.0, "Default 1-Year Baseline (Adjustable)")
+            return (365.0, "default 1-year age (adjustable)", false)
         }()
 
-        // 2. Daily Write Rate — Method 1: Lifetime Average (`Total Data Written / Active Days`)
+        // 2. Daily write rates
         let lifetimeBytesPerDay: Double? = {
             guard let totalW = snapshot.totalBytesWritten, totalW > 0 else { return nil }
             return Double(totalW) / max(1.0, activeDays)
         }()
 
-        // 3. Daily Write Rate — Method 2: Current Boot Session (`Boot Bytes Written / Uptime Days`)
+        let uptimeDays = runtime?.uptimeDays
         let bootBytesPerDay: Double? = {
-            let uptimeDays = runtime?.uptimeDays ?? 6.125
-            guard snapshot.bootBytesWritten > 0, uptimeDays > 0 else { return nil }
-            return Double(snapshot.bootBytesWritten) / uptimeDays
+            guard let days = uptimeDays, days > 0, snapshot.bootBytesWritten > 0 else { return nil }
+            return Double(snapshot.bootBytesWritten) / days
         }()
 
-        // 4. Daily Write Rate — Method 3: Per-SSD Saved Snapshot Delta (`Δ Data Units Written / Δ Time`)
-        // Isolates writes on this physical SSD without external-drive mixing.
         let (trendBytesPerDay, trendHours): (Double?, Double?) = computeSnapshotDeltaRate(
             current: snapshot,
             history: historyForDisk
         )
 
-        // Pick Effective Daily Write Rate (User Scenario Override -> Snapshot Delta -> Lifetime Avg -> Boot Session -> 25 GB/day fallback)
+        // 3. Effective rate, most trustworthy first.
         let (effectiveBytesPerDay, basisLabel): (Double, String) = {
             if let overrideGB = customDailyWriteGBOverride, overrideGB > 0 {
-                return (overrideGB * 1_000_000_000.0, "Custom Scenario (\(Int(overrideGB)) GB/day)")
+                return (overrideGB * 1_000_000_000.0, "what-if setting (\(Int(overrideGB)) GB a day)")
             }
-            if let trend = trendBytesPerDay, let hrs = trendHours, hrs >= 1.0 {
-                return (trend, String(format: "Per-SSD Snapshot Delta (%.1fh window)", hrs))
+            if let trend = trendBytesPerDay, let hrs = trendHours, hrs >= minimumTrendWindowHours {
+                return (trend, String(format: "measured over %.0f days of snapshots", hrs / 24.0))
+            }
+            if ageIsReliable, let life = lifetimeBytesPerDay {
+                return (life, "lifetime average over \(activeSource)")
+            }
+            if let boot = bootBytesPerDay, let days = uptimeDays, days >= minimumBootWindowDays {
+                return (boot, String(format: "since last restart (%.1f days)", days))
             }
             if let life = lifetimeBytesPerDay {
-                return (life, "Lifetime SMART Average")
+                return (life, "lifetime average, \(activeSource)")
             }
             if let boot = bootBytesPerDay {
-                return (boot, "Current Boot Session Rate")
+                return (boot, "since last restart (short window)")
             }
-            return (20_000_000_000.0, "Typical Mac Baseline (20 GB/day)")
+            return (20_000_000_000.0, "typical Mac baseline (20 GB a day)")
         }()
+        let perYear = max(1.0, effectiveBytesPerDay * daysPerYear)
+        let annualWriteBytes = UInt64(min(Double(UInt64.max / 2), effectiveBytesPerDay * daysPerYear))
 
-        let annualWriteBytes = UInt64(min(Double(UInt64.max / 2), effectiveBytesPerDay * 365.25))
-
-        // 5. Industry Standard TBW (~600 TBW per 1 TB capacity, minimum 150 TBW for 256 GB)
+        // 4. Industry rating when the drive gives no usable wear data: ~600 TBW per TB (TLC class), min 150 TBW.
         let capBytes = max(snapshot.totalCapacityBytes, 256_000_000_000)
-        let capTB = max(0.256, Double(capBytes) / 1_000_000_000_000.0)
-        let industryTBWBytes = UInt64(max(150.0, capTB * 600.0) * 1_000_000_000_000.0)
+        let capTB = Double(capBytes) / 1_000_000_000_000.0
+        let industryTBW = max(150.0, capTB * 600.0) * 1_000_000_000_000.0
+        let alreadyWritten = Double(snapshot.totalBytesWritten ?? 0)
 
-        // 6. Extended Real-World Flash Endurance Ceiling (2 PB = 2,000 TB for 256 GB, scaling for larger drives)
-        let ceilingTBWBytes = UInt64(max(2_000.0, capTB * 4_000.0) * 1_000_000_000_000.0)
-
-        let alreadyWritten = snapshot.totalBytesWritten ?? 0
-
-        // 7. Model A: SMART `Percentage Used` Formula (`100 / %Used * YearsActive`)
-        var ratedTotalYears: Double? = nil
+        // 5. Rated endurance implied by the drive's own "% used".
+        //    "% used" is a whole number, so a reading of N means somewhere in [N, N+1). Use the midpoint N+0.5:
+        //    at 1% the true value could be 1.0–1.99%, which is why small readings are flagged as rough.
+        var impliedTBW: Double? = nil
         var ratedRemainingYears: Double? = nil
-        var ratedEndDate: Date? = nil
-        var impliedRatedTBW: UInt64? = nil
+        var ratedTotalYears: Double? = nil
+        var isRough = false
 
-        if let pctUsed = snapshot.percentageUsed {
-            if pctUsed > 0 {
-                let yearsActive = activeDays / 365.0
-                // Standard wear-ratio extrapolation when using lifetime pace, scaled dynamically if user adjusts daily write rate.
-                let baseTotalYears = (100.0 / Double(pctUsed)) * yearsActive
-                if let lifeBPD = lifetimeBytesPerDay, lifeBPD > 0 {
-                    let impliedTBWDouble = Double(alreadyWritten) / (Double(pctUsed) / 100.0)
-                    impliedRatedTBW = UInt64(min(Double(UInt64.max / 2), impliedTBWDouble))
-                    let remainingBytes = max(0.0, impliedTBWDouble - Double(alreadyWritten))
-                    let remYrs = remainingBytes / max(1.0, effectiveBytesPerDay * 365.0)
-                    ratedRemainingYears = remYrs
-                    ratedTotalYears = yearsActive + remYrs
+        if let pct = snapshot.percentageUsed {
+            if alreadyWritten > 0 {
+                if pct <= 0 {
+                    // Under 1% used: the rating is at least 100x what has been written.
+                    impliedTBW = max(industryTBW, alreadyWritten / 0.01)
+                    isRough = true
                 } else {
-                    ratedTotalYears = baseTotalYears
-                    ratedRemainingYears = max(0.0, baseTotalYears - yearsActive)
+                    impliedTBW = alreadyWritten / ((Double(pct) + 0.5) / 100.0)
+                    isRough = pct < 5
                 }
-
-                if let rem = ratedRemainingYears {
-                    ratedEndDate = now.addingTimeInterval(min(rem, 100.0) * 365.25 * 86_400.0)
-                }
-            } else {
-                // 0% Used (brand-new or huge 2TB-8TB drive like the video's 4TB MacBook Pro at 4.34 TB written!)
-                impliedRatedTBW = industryTBWBytes
-                let remBytes = Double(industryTBWBytes > alreadyWritten ? (industryTBWBytes - alreadyWritten) : 0)
-                let remYrs = remBytes / max(1.0, effectiveBytesPerDay * 365.0)
-                ratedRemainingYears = remYrs
-                ratedTotalYears = (activeDays / 365.0) + remYrs
-                ratedEndDate = now.addingTimeInterval(min(remYrs, 100.0) * 365.25 * 86_400.0)
+                let remaining = max(0.0, impliedTBW! - alreadyWritten)
+                ratedRemainingYears = remaining / perYear
+            } else if pct > 0 {
+                // No byte counter: scale by time instead.
+                let yearsActive = activeDays / daysPerYear
+                let total = (100.0 / (Double(pct) + 0.5)) * yearsActive
+                ratedRemainingYears = max(0.0, total - yearsActive)
+                isRough = pct < 5 || !ageIsReliable
+            }
+            if let rem = ratedRemainingYears {
+                ratedTotalYears = activeDays / daysPerYear + rem
             }
         }
+        let ratedEndDate = ratedRemainingYears.map { now.addingTimeInterval(min($0, 100.0) * daysPerYear * 86_400.0) }
 
-        let indRemBytes = Double(industryTBWBytes > alreadyWritten ? (industryTBWBytes - alreadyWritten) : 0)
-        let industryRemainingYears = indRemBytes / max(1.0, effectiveBytesPerDay * 365.0)
+        let industryRemainingYears = max(0.0, industryTBW - alreadyWritten) / perYear
 
-        let ceilRemBytes = Double(ceilingTBWBytes > alreadyWritten ? (ceilingTBWBytes - alreadyWritten) : 0)
-        let ceilingRemainingYears = ceilRemBytes / max(1.0, effectiveBytesPerDay * 365.0)
+        // 6. Real-world ceiling: drives usually outlast their rating. Never below the rating itself.
+        let ratedForCeiling = impliedTBW ?? industryTBW
+        let ceilingTBW = max(2_000.0 * 1_000_000_000_000.0, capTB * 4_000.0 * 1_000_000_000_000.0, ratedForCeiling * 1.5)
+        let ceilingRemainingYears = max(0.0, ceilingTBW - alreadyWritten) / perYear
 
-        // 8. Human-Readable Summary Headlines
+        // 7. Plain summary
         let primaryYears = ratedRemainingYears ?? industryRemainingYears
+        let pace = StorageFormatter.gbPerDay(fromBytesPerDay: effectiveBytesPerDay)
         let headline: String
         let explanation: String
-
         if let pct = snapshot.percentageUsed, pct >= 100 {
-            headline = "Rated 100% wear passed — est. \(StorageFormatter.years(ceilingRemainingYears)) to 2 PB+ ceiling"
-            explanation = "Your SSD has passed its conservative manufacturer wear rating (\(pct)%), yet at \(StorageFormatter.gbPerDay(fromBytesPerDay: effectiveBytesPerDay)) it still has ~\(StorageFormatter.years(ceilingRemainingYears)) before reaching the 2 PB+ endurance ceiling observed in real-world Mac SSD tests."
+            headline = "Rated wear passed (\(pct)% used)"
+            explanation = "The drive has passed its manufacturer wear rating. Drives often keep working well beyond it; at \(pace) the rough real-world ceiling is \(StorageFormatter.years(ceilingRemainingYears)) away. Keep backups current."
         } else {
-            headline = "Est. \(StorageFormatter.years(primaryYears)) until 100% rated wear (\(StorageFormatter.gbPerDay(fromBytesPerDay: effectiveBytesPerDay)))"
-            explanation = "Writing ~\(StorageFormatter.bytes(annualWriteBytes))/year (\(basisLabel)), your SSD is projected to reach 100% rated wear in \(StorageFormatter.years(primaryYears)) — and could endure \(StorageFormatter.years(ceilingRemainingYears)) before hitting a \(StorageFormatter.bytes(ceilingTBWBytes, decimals: 1)) real-world flash ceiling."
+            headline = "About \(StorageFormatter.years(primaryYears)) until rated wear-out at \(pace)"
+            let basis = impliedTBW != nil
+                ? "the drive's own wear counter (\(snapshot.percentageUsed ?? 0)% used\(isRough ? ", a rough reading" : ""))"
+                : "a typical rating for this capacity (the drive does not report wear)"
+            explanation = "Based on \(basis) and a write rate of \(pace) (\(basisLabel)). Rated wear-out: \(StorageFormatter.years(primaryYears)). Rough real-world ceiling: \(StorageFormatter.years(ceilingRemainingYears))."
         }
+
+        func u64(_ d: Double) -> UInt64 { UInt64(min(Double(UInt64.max / 2), max(0, d))) }
 
         return LifespanProjection(
             activeDays: activeDays,
@@ -184,37 +204,43 @@ public enum LifespanProjector {
             ratedTotalLifespanYears: ratedTotalYears,
             ratedRemainingYears: ratedRemainingYears,
             estimatedRatedEndDate: ratedEndDate,
-            impliedRatedTBWBytes: impliedRatedTBW,
-            industryStandardTBWBytes: industryTBWBytes,
+            impliedRatedTBWBytes: impliedTBW.map(u64),
+            industryStandardTBWBytes: u64(industryTBW),
             industryRemainingYears: industryRemainingYears,
-            enduranceCeilingTBWBytes: ceilingTBWBytes,
+            enduranceCeilingTBWBytes: u64(ceilingTBW),
             enduranceCeilingRemainingYears: ceilingRemainingYears,
             annualProjectedWriteBytes: annualWriteBytes,
+            ratedEstimateIsRough: isRough,
             plainHeadline: headline,
             plainExplanation: explanation
         )
     }
 
-    private static func computeSnapshotDeltaRate(
+    /// Write rate between the oldest snapshot of the last 30 days and now (same physical drive only).
+    static func computeSnapshotDeltaRate(
         current: DriveSnapshot,
         history: [DriveSnapshot]
     ) -> (Double?, Double?) {
         guard let curWritten = current.totalBytesWritten else { return (nil, nil) }
+        let windowStart = current.capturedAt.addingTimeInterval(-30 * 86_400)
         let sorted = history
-            .filter { $0.diskIdentity == current.diskIdentity && $0.totalBytesWritten != nil }
+            .filter {
+                $0.diskIdentity == current.diskIdentity
+                    && $0.totalBytesWritten != nil
+                    && $0.capturedAt >= windowStart
+                    && $0.capturedAt < current.capturedAt
+            }
             .sorted { $0.capturedAt < $1.capturedAt }
 
-        guard let baseline = sorted.first(where: { current.capturedAt.timeIntervalSince($0.capturedAt) >= 1800 }) ?? sorted.first,
-              let baseWritten = baseline.totalBytesWritten else {
+        guard let baseline = sorted.first, let baseWritten = baseline.totalBytesWritten else {
             return (nil, nil)
         }
-
         let dtSeconds = current.capturedAt.timeIntervalSince(baseline.capturedAt)
-        guard dtSeconds >= 60, curWritten >= baseWritten else {
+        // Counter went backwards = different drive or reset: no trend.
+        guard dtSeconds >= 3600, curWritten >= baseWritten else {
             return (nil, nil)
         }
-        let deltaBytes = Double(curWritten - baseWritten)
-        let bytesPerDay = (deltaBytes / dtSeconds) * 86_400.0
+        let bytesPerDay = (Double(curWritten - baseWritten) / dtSeconds) * 86_400.0
         return (bytesPerDay, dtSeconds / 3600.0)
     }
 }

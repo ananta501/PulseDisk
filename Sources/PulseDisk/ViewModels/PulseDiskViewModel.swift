@@ -87,6 +87,18 @@ final class PulseDiskViewModel: ObservableObject {
         self.historySnapshots = historyStore.loadSnapshots()
         refreshTelemetry(recordToHistory: true)
         startBackgroundRefreshTimer()
+        observeVolumeMountEvents()
+    }
+
+    private func observeVolumeMountEvents() {
+        let nc = NSWorkspace.shared.notificationCenter
+        let handler: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshTelemetry(recordToHistory: false, showToast: false)
+            }
+        }
+        nc.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main, using: handler)
+        nc.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main, using: handler)
     }
 
     // MARK: - Computed Properties

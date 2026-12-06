@@ -394,22 +394,47 @@ struct LiquidGlassSurfaceModifier: ViewModifier {
 struct LiquidGlassModifier: ViewModifier {
     let isDark: Bool
     var cornerRadius: CGFloat = 999
+    var tintColor: Color? = nil
+    var interactive: Bool = false
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.modifier(
-            LiquidGlassSurfaceModifier(
-                isDark: isDark,
-                cornerRadius: cornerRadius,
-                material: .hudWindow,
-                tintOpacity: isDark ? 0.42 : 0.72
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(macOS 26.0, *) {
+            if let tintColor {
+                if interactive {
+                    content.glassEffect(.regular.tint(tintColor).interactive(), in: shape)
+                } else {
+                    content.glassEffect(.regular.tint(tintColor), in: shape)
+                }
+            } else {
+                if interactive {
+                    content.glassEffect(.regular.interactive(), in: shape)
+                } else {
+                    content.glassEffect(.regular, in: shape)
+                }
+            }
+        } else {
+            content.modifier(
+                LiquidGlassSurfaceModifier(
+                    isDark: isDark,
+                    cornerRadius: cornerRadius,
+                    material: .hudWindow,
+                    tintOpacity: isDark ? 0.42 : 0.72
+                )
             )
-        )
+        }
     }
 }
 
 extension View {
-    func liquidGlass(isDark: Bool, cornerRadius: CGFloat = 999) -> some View {
-        modifier(LiquidGlassModifier(isDark: isDark, cornerRadius: cornerRadius))
+    func liquidGlass(
+        isDark: Bool,
+        cornerRadius: CGFloat = 999,
+        tint: Color? = nil,
+        interactive: Bool = false
+    ) -> some View {
+        modifier(LiquidGlassModifier(isDark: isDark, cornerRadius: cornerRadius, tintColor: tint, interactive: interactive))
     }
 
     func liquidGlassCard(isDark: Bool, cornerRadius: CGFloat = 16) -> some View {
@@ -762,46 +787,60 @@ struct LiquidGlassPillButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .medium))
-                Text(title)
-                    .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
-                    .lineLimit(1)
-            }
-            .foregroundColor(isPrimary ? .white : theme.primaryText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6.5)
-            .frame(maxWidth: .infinity)
-            .background(
-                Capsule().fill(
-                    isPrimary
-                        ? AnyShapeStyle(
-                            LinearGradient(
-                                colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.54, blue: 0.14)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        : AnyShapeStyle(
-                            hoverBox.isHovered
-                                ? (theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
-                                : (theme.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
-                        )
-                )
-            )
-            .overlay(
-                Capsule().strokeBorder(
-                    isPrimary
-                        ? Color.white.opacity(0.28)
-                        : Color.white.opacity(theme.isDark ? 0.12 : 0.70),
-                    lineWidth: 1
-                )
-            )
-            .shadow(color: isPrimary ? theme.signalMint.opacity(0.28) : .clear, radius: 6, y: 2)
+            pillLabel
         }
         .buttonStyle(.plain)
         .onHover { hoverBox.isHovered = $0 }
         .pointingHandCursor()
+    }
+
+    @ViewBuilder
+    private var pillLabel: some View {
+        let base = HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .regular))
+            Text(title)
+                .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
+                .lineLimit(1)
+        }
+        .foregroundColor(isPrimary ? .white : theme.primaryText)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6.5)
+        .frame(maxWidth: .infinity)
+
+        if #available(macOS 26.0, *) {
+            if isPrimary {
+                base.glassEffect(.regular.tint(theme.signalMint).interactive(), in: Capsule())
+            } else {
+                base.glassEffect(.regular.interactive(), in: Capsule())
+            }
+        } else {
+            base
+                .background(
+                    Capsule().fill(
+                        isPrimary
+                            ? AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.54, blue: 0.14)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            : AnyShapeStyle(
+                                hoverBox.isHovered
+                                    ? (theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                                    : (theme.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+                            )
+                    )
+                )
+                .overlay(
+                    Capsule().strokeBorder(
+                        isPrimary
+                            ? Color.white.opacity(0.28)
+                            : Color.white.opacity(theme.isDark ? 0.12 : 0.70),
+                        lineWidth: 1
+                    )
+                )
+        }
     }
 }

@@ -554,3 +554,145 @@ struct HealthStatusPill: View {
         .background(Capsule().fill(color.opacity(theme.isDark ? 0.18 : 0.13)))
     }
 }
+
+// MARK: - Blackmagic-Style Dual Sweeping Disk Speedometer Gauge
+
+struct DiskSpeedometerGauge: View {
+    let title: String
+    let valueMBps: Double
+    let maxScaleMBps: Double
+    let random4KMBps: Double
+    let accent: Color
+    let isActive: Bool
+    let theme: StudioTheme
+
+    var body: some View {
+        let clamped = max(0.0, min(1.0, maxScaleMBps > 0 ? (valueMBps / maxScaleMBps) : 0.0))
+
+        VStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                .tracking(1.1)
+                .foregroundColor(accent)
+
+            ZStack {
+                Canvas { context, size in
+                    let cx = size.width * 0.5
+                    let cy = size.height * 0.56
+                    let radius = min(size.width, size.height) * 0.43
+                    let startDeg: Double = 145
+                    let sweepDeg: Double = 250
+                    let endDeg = startDeg + sweepDeg
+
+                    // Background arc track
+                    var track = Path()
+                    track.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: radius,
+                        startAngle: .degrees(startDeg),
+                        endAngle: .degrees(endDeg),
+                        clockwise: false
+                    )
+                    context.stroke(
+                        track,
+                        with: .color(theme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.09)),
+                        style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                    )
+
+                    // Precision radial tick marks (major & minor)
+                    let tickCount = 24
+                    for i in 0...tickCount {
+                        let frac = Double(i) / Double(tickCount)
+                        let deg = startDeg + sweepDeg * frac
+                        let rad = deg * .pi / 180.0
+                        let isMajor = (i % 4 == 0)
+                        let rOuter = radius - 11
+                        let rInner = rOuter - (isMajor ? 8.5 : 4.5)
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: cx + cos(rad) * rInner, y: cy + sin(rad) * rInner))
+                        tick.addLine(to: CGPoint(x: cx + cos(rad) * rOuter, y: cy + sin(rad) * rOuter))
+                        let lit = frac <= clamped && valueMBps > 0
+                        context.stroke(
+                            tick,
+                            with: .color(lit ? accent.opacity(0.95) : (theme.isDark ? Color.white.opacity(isMajor ? 0.28 : 0.14) : Color.black.opacity(isMajor ? 0.26 : 0.12))),
+                            lineWidth: isMajor ? 1.8 : 1.0
+                        )
+                    }
+
+                    // Active glowing sweep arc
+                    if clamped > 0.005 {
+                        let activeEnd = startDeg + sweepDeg * clamped
+                        var activeArc = Path()
+                        activeArc.addArc(
+                            center: CGPoint(x: cx, y: cy),
+                            radius: radius,
+                            startAngle: .degrees(startDeg),
+                            endAngle: .degrees(activeEnd),
+                            clockwise: false
+                        )
+                        context.stroke(
+                            activeArc,
+                            with: .color(accent),
+                            style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                        )
+                    }
+
+                    // Precision speedometer needle
+                    let needleDeg = startDeg + sweepDeg * clamped
+                    let needleRad = needleDeg * .pi / 180.0
+                    let tipR = radius - 14
+                    let tailR: CGFloat = 12
+                    var needle = Path()
+                    needle.move(to: CGPoint(x: cx - cos(needleRad) * tailR, y: cy - sin(needleRad) * tailR))
+                    needle.addLine(to: CGPoint(x: cx + cos(needleRad) * tipR, y: cy + sin(needleRad) * tipR))
+                    context.stroke(
+                        needle,
+                        with: .color(theme.isDark ? Color.white.opacity(0.92) : Color(red: 0.12, green: 0.14, blue: 0.18)),
+                        style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
+                    )
+
+                    // Center hub cap
+                    let hubRect = CGRect(x: cx - 6, y: cy - 6, width: 12, height: 12)
+                    context.fill(Path(ellipseIn: hubRect), with: .color(accent))
+                    let innerHub = CGRect(x: cx - 2.5, y: cy - 2.5, width: 5, height: 5)
+                    context.fill(Path(ellipseIn: innerHub), with: .color(.white))
+                }
+                .frame(height: 158)
+                .shadow(color: isActive ? accent.opacity(0.28) : .clear, radius: 10)
+
+                // Digital MB/s Readout tucked cleanly below the hub
+                VStack(spacing: 1) {
+                    Text(valueMBps > 0 ? String(format: "%.0f", valueMBps) : "—")
+                        .font(.system(size: 26, weight: .heavy, design: .monospaced))
+                        .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
+                        .monospacedDigit()
+                    Text("MB/s")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
+                }
+                .offset(y: 44)
+            }
+
+            // Scale endpoints + 4K Random sub-readout
+            HStack {
+                Text("0")
+                Spacer()
+                Text(random4KMBps > 0 ? String(format: "4K: %.1f MB/s", random4KMBps) : "4K: — MB/s")
+                    .foregroundColor(theme.primaryText.opacity(0.78))
+                Spacer()
+                Text(String(format: "%.0f", maxScaleMBps))
+            }
+            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            .foregroundColor(theme.secondaryText)
+            .padding(.horizontal, 12)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.subtleTrackFill))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isActive ? accent.opacity(0.45) : theme.flatCardBorder, lineWidth: 1)
+        )
+    }
+}

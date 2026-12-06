@@ -2,6 +2,12 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.4] - 2026-12-06
+
+### Changed & Added
+- **3-Zone Docked Frosted Atelier Layout**: Upgraded the app window to an edge-to-edge 3-zone Frosted Atelier architecture (Docked `224pt` Left Rail · Docked Center Stage with header bar · Docked `266pt` Right Inspector Sheet) with zero floating panels or floating bottom overlays, keeping Hardware Identity, Live Vitals, Lifespan Calibration, and Top Bar Widget controls always docked and accessible.
+- **Blackmagic-Style Dual Speedometers in Speed Test (`⌘2`)**: Rearranged the Speed Test deck around dual sweeping radial speedometers (`WRITE SPEED` in Signal Mint + `READ SPEED` in System Blue) with precision radial ticks, animated needles, giant digital `MB/s` + `4K` sub-readouts, and a prominent circular **START / STOP** trigger right between the dials, paired with visible configuration tools (`256 MB / 1 GB / 4 GB`, Target Volume/Folder picker, wear safety), 2×2 Workload Readiness grid, and multi-run Test Results Table.
+
 ## [1.2.3] - 2026-12-06
 
 ### Changed & Added

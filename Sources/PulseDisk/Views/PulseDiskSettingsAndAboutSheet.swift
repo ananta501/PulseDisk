@@ -32,47 +32,22 @@ struct PulseDiskSettingsAndAboutSheet: View {
                     .keyboardShortcut(.defaultAction)
                 }
 
-                // Native macOS 26 Liquid Glass Segmented Tab Bar (Refractive Lens on Drag/Hold, Fallback on macOS 13–15)
-                if #available(macOS 26.0, *) {
-                    Picker("", selection: $viewModel.activeSettingsTab) {
-                        ForEach(SettingsSheetTab.allCases) { tab in
-                            Label(tab.rawValue, systemImage: tab.icon).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .tint(theme.signalMint)
-                } else {
-                    HStack(spacing: 4) {
-                        ForEach(SettingsSheetTab.allCases) { tab in
-                            let active = viewModel.activeSettingsTab == tab
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.16)) {
-                                    viewModel.activeSettingsTab = tab
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: tab.icon)
-                                        .font(.system(size: 11.5, weight: .regular))
-                                    Text(tab.rawValue)
-                                        .font(.system(size: 12, weight: active ? .semibold : .regular))
-                                        .lineLimit(1)
-                                }
-                                .foregroundColor(active ? .white : theme.secondaryText)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6.5)
-                                .padding(.horizontal, 8)
-                                .background(
-                                    Capsule().fill(active ? theme.signalMint : Color.clear)
-                                )
+                // Full-Width Native macOS 26 Liquid Glass Pill Tab Bar (Fallback on macOS 13–15)
+                LiquidGlassToolbarGroup(isDark: theme.isDark, spacing: 8) {
+                    ForEach(SettingsSheetTab.allCases) { tab in
+                        LiquidGlassPillButton(
+                            title: tab.rawValue,
+                            icon: tab.icon,
+                            isPrimary: viewModel.activeSettingsTab == tab,
+                            theme: theme
+                        ) {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                viewModel.activeSettingsTab = tab
                             }
-                            .buttonStyle(.plain)
-                            .pointingHandCursor()
                         }
                     }
-                    .padding(4)
-                    .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
                 }
+                .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
@@ -192,9 +167,15 @@ struct PulseDiskSettingsAndAboutSheet: View {
                             .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                             .foregroundColor(theme.primaryText)
                             .frame(width: 48, alignment: .trailing)
-                        Slider(value: $viewModel.preferences.freeSpaceWarningPercent, in: 5...30, step: 5)
-                            .tint(theme.signalMint)
-                            .frame(width: 140)
+                        Slider(
+                            value: Binding(
+                                get: { viewModel.preferences.freeSpaceWarningPercent },
+                                set: { viewModel.preferences.freeSpaceWarningPercent = ($0 / 5.0).rounded() * 5.0 }
+                            ),
+                            in: 5...30
+                        )
+                        .tint(theme.signalMint)
+                        .frame(width: 140)
                     }
                     .padding(.vertical, 11)
 

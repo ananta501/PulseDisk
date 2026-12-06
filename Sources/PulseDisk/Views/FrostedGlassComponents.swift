@@ -726,7 +726,7 @@ struct LiquidGlassToggle: View {
         Toggle("", isOn: $isOn)
             .labelsHidden()
             .toggleStyle(.switch)
-            .controlSize(.regular)
+            .controlSize(.small)
             .tint(theme.signalMint)
     }
 }
@@ -766,8 +766,9 @@ struct LiquidGlassToolbarGroup<Content: View>: View {
 
 struct LiquidGlassPillButton: View {
     let title: String
-    let icon: String
+    var icon: String? = nil
     var isPrimary: Bool = false
+    var isDisabled: Bool = false
     let theme: StudioTheme
     let action: () -> Void
 
@@ -778,9 +779,11 @@ struct LiquidGlassPillButton: View {
         if #available(macOS 26.0, *) {
             if isPrimary {
                 Button(action: action) {
-                    HStack(spacing: 6) {
-                        Image(systemName: icon)
-                            .font(.system(size: 12, weight: .regular))
+                    HStack(spacing: 5) {
+                        if let icon {
+                            Image(systemName: icon)
+                                .font(.system(size: 11.5, weight: .regular))
+                        }
                         Text(title)
                             .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
@@ -791,11 +794,14 @@ struct LiquidGlassPillButton: View {
                 .buttonStyle(.glassProminent)
                 .tint(theme.signalMint)
                 .controlSize(.regular)
+                .disabled(isDisabled)
             } else {
                 Button(action: action) {
-                    HStack(spacing: 6) {
-                        Image(systemName: icon)
-                            .font(.system(size: 12, weight: .regular))
+                    HStack(spacing: 5) {
+                        if let icon {
+                            Image(systemName: icon)
+                                .font(.system(size: 11.5, weight: .regular))
+                        }
                         Text(title)
                             .font(.system(size: 12, weight: .medium))
                             .lineLimit(1)
@@ -805,12 +811,15 @@ struct LiquidGlassPillButton: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.regular)
+                .disabled(isDisabled)
             }
         } else {
             Button(action: action) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(.system(size: 12, weight: .regular))
+                HStack(spacing: 5) {
+                    if let icon {
+                        Image(systemName: icon)
+                            .font(.system(size: 11.5, weight: .regular))
+                    }
                     Text(title)
                         .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
                         .lineLimit(1)
@@ -846,6 +855,7 @@ struct LiquidGlassPillButton: View {
                 )
             }
             .buttonStyle(.plain)
+            .disabled(isDisabled)
             .onHover { hoverBox.isHovered = $0 }
             .pointingHandCursor()
         }

@@ -171,38 +171,19 @@ struct TopBarPopoverWidgetView: View {
             }
             .padding(.top, 2)
 
-            // Native macOS 26 Liquid Glass Segmented Tabs (Refractive Lens on Drag/Hold, Fallback on macOS 13–15)
-            if #available(macOS 26.0, *) {
-                Picker("", selection: $tabBox.selectedTab) {
-                    ForEach(PopoverWidgetTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .tint(theme.signalMint)
-            } else {
-                HStack(spacing: 3) {
-                    ForEach(PopoverWidgetTab.allCases) { tab in
-                        let active = (tabBox.selectedTab == tab)
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                tabBox.selectedTab = tab
-                            }
-                        } label: {
-                            Text(tab.rawValue)
-                                .font(.system(size: 11.5, weight: active ? .semibold : .regular))
-                                .foregroundColor(active ? .white : theme.secondaryText)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 5.5)
-                                .background(Capsule().fill(active ? theme.signalMint : Color.clear))
+            // Full-Width Native macOS 26 Liquid Glass Pill Tabs (Fallback on macOS 13–15)
+            LiquidGlassToolbarGroup(isDark: theme.isDark, spacing: 6) {
+                ForEach(PopoverWidgetTab.allCases) { tab in
+                    LiquidGlassPillButton(
+                        title: tab.rawValue,
+                        isPrimary: tabBox.selectedTab == tab,
+                        theme: theme
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            tabBox.selectedTab = tab
                         }
-                        .buttonStyle(.plain)
-                        .pointingHandCursor()
                     }
                 }
-                .padding(3)
-                .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
             }
 
             if let drive {

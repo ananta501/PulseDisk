@@ -1117,39 +1117,41 @@ struct PulseDiskMainView: View {
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(theme.primaryText)
                     Spacer()
-                    HStack(spacing: 3) {
-                        ForEach(BenchmarkStressSize.allCases) { sz in
-                            let active = viewModel.benchmarkStressSize == sz
-                            let shortLabel = sz == .quick256MB ? "256 MB" : (sz == .standard1GB ? "1 GB" : "4 GB")
-                            Button {
-                                viewModel.benchmarkStressSize = sz
-                            } label: {
-                                Text(shortLabel)
-                                    .font(.system(size: 11.5, weight: active ? .semibold : .regular, design: .monospaced))
-                                    .foregroundColor(active ? .white : theme.secondaryText)
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 5.5)
-                                    .background(
-                                        Capsule().fill(
-                                            active
-                                                ? AnyShapeStyle(
-                                                    LinearGradient(
-                                                        colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.54, blue: 0.14)],
-                                                        startPoint: .leading,
-                                                        endPoint: .trailing
-                                                    )
-                                                )
-                                                : AnyShapeStyle(Color.clear)
-                                        )
-                                    )
+                    if #available(macOS 26.0, *) {
+                        Picker("", selection: $viewModel.benchmarkStressSize) {
+                            ForEach(BenchmarkStressSize.allCases) { sz in
+                                let shortLabel = sz == .quick256MB ? "256 MB" : (sz == .standard1GB ? "1 GB" : "4 GB")
+                                Text(shortLabel).tag(sz)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(viewModel.isBenchmarkRunning)
-                            .pointingHandCursor()
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .tint(theme.signalMint)
+                        .frame(width: 230)
+                        .disabled(viewModel.isBenchmarkRunning)
+                    } else {
+                        HStack(spacing: 3) {
+                            ForEach(BenchmarkStressSize.allCases) { sz in
+                                let active = viewModel.benchmarkStressSize == sz
+                                let shortLabel = sz == .quick256MB ? "256 MB" : (sz == .standard1GB ? "1 GB" : "4 GB")
+                                Button {
+                                    viewModel.benchmarkStressSize = sz
+                                } label: {
+                                    Text(shortLabel)
+                                        .font(.system(size: 11.5, weight: active ? .semibold : .regular, design: .monospaced))
+                                        .foregroundColor(active ? .white : theme.secondaryText)
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 5.5)
+                                        .background(Capsule().fill(active ? theme.signalMint : Color.clear))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(viewModel.isBenchmarkRunning)
+                                .pointingHandCursor()
+                            }
+                        }
+                        .padding(3)
+                        .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
                     }
-                    .padding(3)
-                    .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
                 }
 
                 Divider().overlay(theme.hairline)
@@ -1425,8 +1427,8 @@ struct PulseDiskMainView: View {
     @ViewBuilder
     private func smartDetailsSection(theme: StudioTheme) -> some View {
         if let drive = viewModel.selectedDrive {
-            // Full-Width Liquid Glass Action Pill Bar (Matches Image 2 + Image 5 Reference!)
-            HStack(spacing: 6) {
+            // Full-Width Native macOS 26 Liquid Glass Action Pill Bar (Fallback on macOS 13–15)
+            LiquidGlassToolbarGroup(isDark: theme.isDark, spacing: 8) {
                 LiquidGlassPillButton(
                     title: "Log Snapshot",
                     icon: "camera",
@@ -1435,11 +1437,6 @@ struct PulseDiskMainView: View {
                 ) {
                     viewModel.logManualSnapshot()
                 }
-
-                Rectangle()
-                    .fill(theme.hairline)
-                    .frame(width: 1, height: 18)
-                    .padding(.horizontal, 2)
 
                 LiquidGlassPillButton(
                     title: "Decode smartctl",
@@ -1465,8 +1462,6 @@ struct PulseDiskMainView: View {
                     viewModel.exportDiagnosticReportToDisk()
                 }
             }
-            .padding(5)
-            .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
 
             // S.M.A.R.T. Attributes Grouped Card
             VStack(alignment: .leading, spacing: 8) {

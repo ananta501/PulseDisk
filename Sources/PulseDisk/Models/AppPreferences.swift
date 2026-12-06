@@ -25,9 +25,9 @@ public enum AppThemeMode: String, CaseIterable, Codable, Identifiable {
 }
 
 public enum DashboardSection: String, CaseIterable, Identifiable {
-    case health = "Health"
+    case health = "Summary"
     case speedTest = "Speed Test"
-    case details = "Details"
+    case details = "S.M.A.R.T."
     case activity = "Activity"
 
     public var id: String { rawValue }
@@ -43,10 +43,10 @@ public enum DashboardSection: String, CaseIterable, Identifiable {
 
     public var headerPrompt: String {
         switch self {
-        case .health: return "Is this SSD OK?"
-        case .speedTest: return "How fast are real reads & writes?"
-        case .details: return "S.M.A.R.T. attributes & snapshots"
-        case .activity: return "Running app writes & unified RAM swap"
+        case .health: return "SSD health summary, lifespan trajectory & check list"
+        case .speedTest: return "Uncached F_NOCACHE Read/Write benchmark tools & test results"
+        case .details: return "Full S.M.A.R.T. register list, wear snapshots & report decoder"
+        case .activity: return "Top app disk writers, unified memory swap & Mac runtime"
         }
     }
 

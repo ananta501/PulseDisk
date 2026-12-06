@@ -2,6 +2,16 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.3] - 2026-12-06
+
+### Changed & Added
+- **Centered Square 3-Stack NAND Pulse App Icon**: Redesigned `AppIcon.icns` and `PulseDiskLogoMark` with a vibrant emerald-teal to mint square macOS squircle, crisp 45° diagonal shadow depth, three perfectly centered square stacked NAND chips, and a smaller, balanced heartbeat pulse centered inside the top chip.
+- **Concept 1 — Apple Music Left Split + Global Liquid Glass UI**:
+  - Enabled true behind-window macOS vibrancy (`underWindowBackground` + specular Liquid Glass rims) across the entire app window, floating `228pt` left sidebar, floating top header bar, floating bottom status dock, Settings sheet, and Mac Top Bar popover.
+  - Added **Quick Tools** (`Log Wear Snapshot`, `Decode smartctl…`, `Copy Health Card`) directly in the floating sidebar for one-click access.
+  - **Speed Test (`⌘2`) Overhaul**: Added a high-contrast, glowing **Stand-Out `START SPEED TEST` / `STOP TEST` Button** alongside a visible benchmark configuration panel (Stress Size `256 MB / 1 GB / 4 GB`, Target Volume/Folder picker with Reset, transparent TBW Wear & Auto-Cleanup summary), horizontal throughput bars, 2×2 pro workload readiness grid, and multi-run **Test Results Table**.
+  - **Summary & Easy-to-Scan Lists (`⌘1`, `⌘3`, `⌘4`)**: Reorganized all functionality into clean Summary cards + scannable lists across `Summary`, `Speed Test`, `S.M.A.R.T.`, and `Activity`.
+
 ## [1.2.2] - 2026-12-06
 
 ### Changed & Added

@@ -10,44 +10,42 @@ struct PulseDiskLeftRail: View {
             // Traffic-light breathing space
             Spacer().frame(height: 36)
 
-            // Brand Header (Centered Square 3-NAND Pulse Icon + Title)
+            // Brand Header (Matches Image 2)
             HStack(spacing: 10) {
-                PulseDiskLogoMark(size: 30)
+                PulseDiskLogoMark(size: 32)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("PulseDisk")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(theme.primaryText)
-                    Text("v\(PulseDiskVersion.current) · SSD Utility")
-                        .font(.system(size: 10.5, weight: .medium))
+                    Text("SSD health & speed")
+                        .font(.system(size: 11, weight: .regular))
                         .foregroundColor(theme.secondaryText)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)
-            .padding(.bottom, 14)
+            .padding(.bottom, 16)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    // DRIVES LIST
+                    // DRIVES
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("DRIVES")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.6)
+                        Text("Drives")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundColor(theme.sectionHeaderText)
                             .padding(.horizontal, 14)
 
                         VStack(spacing: 4) {
                             ForEach(viewModel.drives) { drive in
                                 let selected = viewModel.selectedDrive?.diskIdentity == drive.diskIdentity
-                                let tierColor = theme.tierColor(drive.overallHealthTier)
                                 AppleMusicRailRow(
                                     title: drive.volumeName,
                                     subtitle: "\(drive.isInternal ? "Internal" : "External") · \(drive.bsdName)",
                                     icon: drive.isInternal ? "internaldrive" : "externaldrive",
-                                    iconColor: selected ? theme.signalMint : theme.secondaryText,
+                                    iconColor: theme.signalMint,
                                     badgeText: "\(drive.overallHealthRating)",
-                                    badgeColor: tierColor,
+                                    badgeColor: theme.signalMint,
                                     isSelected: selected,
                                     theme: theme
                                 ) {
@@ -56,22 +54,12 @@ struct PulseDiskLeftRail: View {
                             }
                         }
                         .padding(.horizontal, 10)
-
-                        if viewModel.drives.count <= 1 {
-                            Text("External drives appear here automatically when plugged in.")
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.secondaryText.opacity(0.75))
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 14)
-                                .padding(.top, 2)
-                        }
                     }
 
-                    // WORKSPACE MENU (4 Clear Purpose-Driven Pages)
+                    // PULSEDISK WORKSPACE
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("WORKSPACE")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.6)
+                        Text("PulseDisk")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundColor(theme.sectionHeaderText)
                             .padding(.horizontal, 14)
 
@@ -81,7 +69,7 @@ struct PulseDiskLeftRail: View {
                                 AppleMusicRailRow(
                                     title: sec.rawValue,
                                     icon: sec.icon,
-                                    iconColor: active ? theme.signalMint : theme.secondaryText,
+                                    iconColor: theme.signalMint,
                                     badgeText: (sec == .speedTest && viewModel.isBenchmarkRunning) ? "LIVE" : nil,
                                     badgeColor: theme.signalMint,
                                     shortcut: "⌘\(sec.shortcutDigit)",
@@ -95,74 +83,16 @@ struct PulseDiskLeftRail: View {
                         }
                         .padding(.horizontal, 10)
                     }
-
-                    // QUICK TOOLS (All Key Actions One Click Away)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("QUICK TOOLS")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.6)
-                            .foregroundColor(theme.sectionHeaderText)
-                            .padding(.horizontal, 14)
-
-                        VStack(spacing: 3) {
-                            AppleMusicRailRow(
-                                title: "Log Wear Snapshot",
-                                icon: "camera.aperture",
-                                iconColor: theme.systemBlueAccent,
-                                shortcut: "⌘S",
-                                theme: theme
-                            ) {
-                                viewModel.logManualSnapshot()
-                            }
-
-                            AppleMusicRailRow(
-                                title: "Decode smartctl…",
-                                icon: "doc.text.magnifyingglass",
-                                iconColor: theme.amberWarn,
-                                shortcut: "⌘I",
-                                theme: theme
-                            ) {
-                                viewModel.isShowingSmartctlSheet = true
-                            }
-
-                            AppleMusicRailRow(
-                                title: "Copy Health Card",
-                                icon: "photo.on.rectangle.angled",
-                                iconColor: theme.signalMint,
-                                shortcut: "⌘C",
-                                theme: theme
-                            ) {
-                                viewModel.copyHealthCardPNGToClipboard()
-                            }
-                        }
-                        .padding(.horizontal, 10)
-                    }
                 }
                 .padding(.bottom, 12)
             }
 
             Spacer(minLength: 8)
 
-            // Bottom Apple Silicon Status + Settings Button
+            // Clean Footer (Matches Image 2 + Settings Shortcut)
             VStack(alignment: .leading, spacing: 8) {
-                Rectangle()
-                    .fill(theme.hairline)
-                    .frame(height: 1)
-                    .padding(.horizontal, 12)
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(theme.signalMint)
-                        .frame(width: 6.5, height: 6.5)
-                    Text("\(viewModel.runtime?.chipBrand ?? "Apple Silicon") · read-only")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(theme.secondaryText)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 14)
-
                 AppleMusicRailRow(
-                    title: "Settings & Top Bar",
+                    title: "Settings",
                     icon: "slider.horizontal.3",
                     iconColor: theme.secondaryText,
                     shortcut: "⌘,",
@@ -171,10 +101,21 @@ struct PulseDiskLeftRail: View {
                     viewModel.openSettings(tab: .generalAndWidget)
                 }
                 .padding(.horizontal, 10)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(viewModel.runtime?.chipBrand ?? "Apple Silicon") · read-only monitoring")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundColor(theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Version \(PulseDiskVersion.current)")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundColor(theme.secondaryText.opacity(0.80))
+                }
+                .padding(.horizontal, 14)
             }
-            .padding(.bottom, 10)
+            .padding(.bottom, 14)
         }
-        .frame(width: 224)
+        .frame(width: 216)
         .background(
             ZStack {
                 VisualEffectSurface(material: .sidebar, blendingMode: .behindWindow)

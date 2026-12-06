@@ -2,6 +2,15 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.8] - 2026-12-06
+
+### Changed
+- **Clean Apple System Settings 3-Zone UI Polish**:
+  - Renamed the first tab to **Health** (`⌘1`) with a centered hero emblem, grouped **Overview** list (with inline orange progress bars), grouped **Lifespan** card (`Typical Mac replacement` zone + `Rated wear-out` + `Real-world ceiling`), and grouped **Checks** list.
+  - Refined the outer 3-zone shell with solid Flame Orange active sidebar rows, outline-only SF Symbols throughout the app, a collapsible Right Inspector toggle (`sidebar.right`), and clean grouped cards (`Drive`, `What-if`, `Menu bar`, and `How Fast?` on Speed Test).
+  - Adapted the **WRITE** / **READ** speedometers and central **START** trigger to the clean Flame Orange Light/Dark design language and changed the custom-folder button icon from a gear to an outline **folder** icon.
+  - Standardized typography scale across every view for consistent visual hierarchy with zero sudden font-size jumps.
+
 ## [1.2.7] - 2026-12-06
 
 ### Changed

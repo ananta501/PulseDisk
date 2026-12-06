@@ -53,7 +53,7 @@ enum TopBarStatusRenderer {
 
     static func renderTemplateStatusImage(columns: [StackedColumn]) -> NSImage? {
         guard !columns.isEmpty else {
-            let img = NSImage(systemSymbolName: "internaldrive.fill", accessibilityDescription: "PulseDisk")
+            let img = NSImage(systemSymbolName: "internaldrive", accessibilityDescription: "PulseDisk")
             img?.isTemplate = true
             return img
         }

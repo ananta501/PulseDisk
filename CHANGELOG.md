@@ -2,6 +2,11 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.17] - 2026-12-06
+
+### Changed
+- **Pixel-Identical Dock & In-App Icon with Vivid Gradation & 45° Silhouette**: Boosted the icon background gradient (`#E63D17` red-orange → `#F3681A` orange → `#FC981D` golden amber) and sharpened the 45° diagonal shadow silhouette for clear tonal separation, updated `PulseDiskLogoMark` to load the bundled `AppIcon.icns` directly so Dock and in-app icons match 100%, and regenerated `assets/pulsedisk-banner.png` & `assets/pulsedisk-icon.png`.
+
 ## [1.2.16] - 2026-12-06
 
 ### Added & Changed

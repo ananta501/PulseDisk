@@ -65,17 +65,17 @@ func renderIconPNG(px: Int) -> Data {
     let radius = rect.width * 0.225
     let squircle = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-    // Bold Vibrant Vermilion-Orange -> Tangerine-Amber Squircle (Reference Image 1 Gradation)
+    // Orange #EC5A1E -> Warm Tangerine Squircle (Image 1 Palette)
     ctx.saveGState()
     ctx.addPath(squircle)
     ctx.clip()
 
     let bgColors = [
-        NSColor(srgbRed: 0.90, green: 0.25, blue: 0.11, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.95, green: 0.42, blue: 0.12, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.97, green: 0.58, blue: 0.14, alpha: 1.0).cgColor
+        NSColor(srgbRed: 0.83, green: 0.28, blue: 0.08, alpha: 1.0).cgColor, // Deep Burnt Orange
+        NSColor(srgbRed: 0.925, green: 0.353, blue: 0.118, alpha: 1.0).cgColor, // Orange #EC5A1E
+        NSColor(srgbRed: 0.97, green: 0.58, blue: 0.19, alpha: 1.0).cgColor  // Golden Tangerine
     ] as CFArray
-    var bgLocs: [CGFloat] = [0.0, 0.48, 1.0]
+    var bgLocs: [CGFloat] = [0.0, 0.50, 1.0]
     let bgGrad = CGGradient(colorsSpace: cs, colors: bgColors, locations: &bgLocs)!
     ctx.drawLinearGradient(
         bgGrad,
@@ -84,7 +84,7 @@ func renderIconPNG(px: Int) -> Data {
         options: []
     )
 
-    // Crisp 45-degree diagonal long-shadow cast down-left from the 2-Stack NAND IC (matching Image 1!)
+    // Crisp 45-degree diagonal long-shadow cast down-right/down-left from the 2-Stack NAND IC
     let chipW = rect.width * 0.48
     let chipH = rect.height * 0.42
     let centerX = s * 0.5
@@ -115,8 +115,8 @@ func renderIconPNG(px: Int) -> Data {
     ctx.saveGState()
     ctx.addPath(shadowPath)
     let shadowColors = [
-        NSColor(srgbRed: 0.62, green: 0.14, blue: 0.04, alpha: 0.36).cgColor,
-        NSColor(srgbRed: 0.55, green: 0.12, blue: 0.03, alpha: 0.06).cgColor
+        NSColor(srgbRed: 0.48, green: 0.14, blue: 0.05, alpha: 0.32).cgColor,
+        NSColor(srgbRed: 0.48, green: 0.14, blue: 0.05, alpha: 0.04).cgColor
     ] as CFArray
     var shadowLocs: [CGFloat] = [0.0, 1.0]
     let shadowGrad = CGGradient(colorsSpace: cs, colors: shadowColors, locations: &shadowLocs)!
@@ -129,13 +129,13 @@ func renderIconPNG(px: Int) -> Data {
     )
     ctx.restoreGState()
 
-    // Left & Right Gull-Wing Metallic IC Pins (inspired by TSOP NAND flash package in Image 2)
+    // Left & Right Gull-Wing Metallic IC Pins in Blush (#F5EDF2)
     let pinCount = 4
     let pinW = max(2.2, s * 0.056)
     let pinH = max(1.8, s * 0.036)
     let drawPins: (CGRect, CGFloat) -> Void = { cr, alpha in
         ctx.saveGState()
-        ctx.setFillColor(NSColor(srgbRed: 0.94, green: 0.95, blue: 0.97, alpha: alpha).cgColor)
+        ctx.setFillColor(NSColor(srgbRed: 0.96, green: 0.93, blue: 0.95, alpha: alpha).cgColor)
         for p in 0..<pinCount {
             let frac = (CGFloat(p) + 0.5) / CGFloat(pinCount)
             let py = cr.minY + cr.height * (0.14 + 0.72 * frac) - pinH * 0.5
@@ -148,17 +148,17 @@ func renderIconPNG(px: Int) -> Data {
         ctx.restoreGState()
     }
 
-    // 2-Layer Centered NAND Flash Chip Stack (Bottom Die + Top IC Package)
+    // 2-Layer Centered NAND Flash Chip Stack in Deep Plum (#4B2446)
     let stackLayers: [(rect: CGRect, topColor: NSColor, botColor: NSColor, pinAlpha: CGFloat, isTop: Bool)] = [
         (botChipRect,
-         NSColor(srgbRed: 0.87, green: 0.88, blue: 0.90, alpha: 1.0),
-         NSColor(srgbRed: 0.74, green: 0.76, blue: 0.80, alpha: 1.0),
-         0.55,
+         NSColor(srgbRed: 0.21, green: 0.09, blue: 0.20, alpha: 1.0),
+         NSColor(srgbRed: 0.14, green: 0.05, blue: 0.14, alpha: 1.0),
+         0.58,
          false),
         (topChipRect,
-         NSColor(srgbRed: 1.00, green: 1.00, blue: 1.00, alpha: 1.0),
-         NSColor(srgbRed: 0.90, green: 0.91, blue: 0.93, alpha: 1.0),
-         0.92,
+         NSColor(srgbRed: 0.32, green: 0.16, blue: 0.30, alpha: 1.0), // Plum #4B2446 highlight
+         NSColor(srgbRed: 0.25, green: 0.11, blue: 0.24, alpha: 1.0),
+         0.96,
          true)
     ]
 
@@ -173,7 +173,7 @@ func renderIconPNG(px: Int) -> Data {
         ctx.setShadow(
             offset: CGSize(width: 0, height: -max(1.2, s * 0.014)),
             blur: max(2.4, s * 0.028),
-            color: NSColor(srgbRed: 0.42, green: 0.10, blue: 0.03, alpha: 0.28).cgColor
+            color: NSColor(srgbRed: 0.18, green: 0.04, blue: 0.08, alpha: 0.38).cgColor
         )
         ctx.addPath(cp)
         ctx.setFillColor(layer.topColor.cgColor)
@@ -196,30 +196,30 @@ func renderIconPNG(px: Int) -> Data {
 
         ctx.saveGState()
         ctx.addPath(cp)
-        ctx.setStrokeColor(NSColor(white: 1.0, alpha: layer.isTop ? 0.80 : 0.45).cgColor)
+        ctx.setStrokeColor(NSColor(srgbRed: 0.96, green: 0.93, blue: 0.95, alpha: layer.isTop ? 0.20 : 0.10).cgColor)
         ctx.setLineWidth(max(1.0, s * 0.011))
         ctx.strokePath()
         ctx.restoreGState()
 
-        // Subtle Pin-1 orientation dot in bottom-left corner of top NAND chip (like Image 2!)
+        // Warm Orange Pin-1 Dot in top-right corner of top Plum NAND chip (matching Image 1!)
         if layer.isTop {
-            let dotR = max(2.0, s * 0.022)
-            let dotRect = CGRect(x: cr.minX + chipW * 0.11, y: cr.minY + chipH * 0.13, width: dotR * 2, height: dotR * 2)
+            let dotR = max(2.0, s * 0.024)
+            let dotRect = CGRect(x: cr.maxX - chipW * 0.18 - dotR, y: cr.maxY - chipH * 0.22 - dotR, width: dotR * 2, height: dotR * 2)
             ctx.saveGState()
-            ctx.setFillColor(NSColor(srgbRed: 0.92, green: 0.34, blue: 0.12, alpha: 0.35).cgColor)
+            ctx.setFillColor(NSColor(srgbRed: 0.96, green: 0.56, blue: 0.18, alpha: 1.0).cgColor)
             ctx.fillEllipse(in: dotRect)
             ctx.restoreGState()
         }
     }
 
-    // Compact, proportional Vermilion-Orange Heartbeat Pulse centered cleanly inside the top NAND chip
-    let pulseMidY = topChipRect.midY + chipH * 0.02
-    let pLeft = topChipRect.minX + chipW * 0.17
-    let pW = chipW * 0.66
+    // Compact, proportional Blush-White (#F5EDF2) Heartbeat Pulse centered cleanly inside the top Plum NAND chip
+    let pulseMidY = topChipRect.midY
+    let pLeft = topChipRect.minX + chipW * 0.16
+    let pW = chipW * 0.68
 
     ctx.saveGState()
-    ctx.setStrokeColor(NSColor(srgbRed: 0.92, green: 0.33, blue: 0.12, alpha: 1.0).cgColor)
-    ctx.setLineWidth(max(2.0, s * 0.040))
+    ctx.setStrokeColor(NSColor(srgbRed: 0.97, green: 0.94, blue: 0.96, alpha: 1.0).cgColor)
+    ctx.setLineWidth(max(2.0, s * 0.042))
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
 

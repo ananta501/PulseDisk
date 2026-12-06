@@ -2,6 +2,12 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.15] - 2026-12-06
+
+### Changed
+- **Orange (`#EC5A1E`) · Plum (`#4B2446`) · Blush Icon Palette**: Recolored the 2-stack NAND pulse `AppIcon.icns` and in-app `PulseDiskLogoMark` with a warm tangerine-to-burnt-orange gradient squircle, deep Plum stacked NAND chips, Blush metallic pins & heartbeat pulse, and warm orange pin-1 dot.
+- **Unclipped Sidebar Drive Card with Logo Orange Gradation**: Placed the full-width storage usage bar above a dedicated bottom row (`40% free` on the left, `35°C` on the right) to eliminate truncation and applied the logo's orange gradation to the selected Drive card.
+
 ## [1.2.14] - 2026-12-06
 
 ### Changed

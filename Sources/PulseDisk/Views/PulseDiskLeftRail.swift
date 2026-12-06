@@ -167,8 +167,8 @@ struct PulseDiskLeftRail: View {
                     .foregroundColor(selected ? Color.white.opacity(0.84) : theme.secondaryText)
                     .lineLimit(1)
 
-                // Compact Usage Bar + Free % / Temp
-                HStack(spacing: 8) {
+                // Full-Width Usage Bar + Clean Dedicated Bottom Row (Zero Truncation!)
+                VStack(spacing: 5) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule()
@@ -178,14 +178,18 @@ struct PulseDiskLeftRail: View {
                                 .frame(width: max(4, geo.size.width * CGFloat(usedFrac)))
                         }
                     }
-                    .frame(height: 4)
+                    .frame(height: 4.5)
 
-                    Text(tempText.isEmpty ? "\(freePctInt)% free" : "\(freePctInt)% free · \(tempText)")
-                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                        .foregroundColor(selected ? Color.white.opacity(0.88) : theme.secondaryText)
-                        .lineLimit(1)
+                    HStack {
+                        Text("\(freePctInt)% free")
+                        Spacer()
+                        if !tempText.isEmpty {
+                            Text(tempText)
+                        }
+                    }
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundColor(selected ? Color.white.opacity(0.90) : theme.secondaryText)
                 }
-                .frame(height: 12)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 10)
@@ -193,8 +197,18 @@ struct PulseDiskLeftRail: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(
                         selected
-                            ? theme.signalMint
-                            : (theme.isDark ? Color.white.opacity(0.05) : Color.white.opacity(0.75))
+                            ? AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.83, green: 0.28, blue: 0.08),
+                                        Color(red: 0.925, green: 0.353, blue: 0.118),
+                                        Color(red: 0.97, green: 0.58, blue: 0.19)
+                                    ],
+                                    startPoint: .bottomLeading,
+                                    endPoint: .topTrailing
+                                )
+                            )
+                            : AnyShapeStyle(theme.isDark ? Color.white.opacity(0.05) : Color.white.opacity(0.75))
                     )
             )
             .overlay(

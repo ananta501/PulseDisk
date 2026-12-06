@@ -93,8 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.minSize = NSSize(width: 1040, height: 680)
-        window.setFrameAutosaveName("PulseDiskMainWindowV3")
+        window.minSize = NSSize(width: 1120, height: 680)
+        window.setFrameAutosaveName("PulseDiskMainWindowV4")
         syncWindowAppearance()
     }
 

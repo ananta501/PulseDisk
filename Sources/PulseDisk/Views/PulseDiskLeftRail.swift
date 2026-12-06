@@ -174,7 +174,12 @@ struct PulseDiskLeftRail: View {
             }
             .padding(.bottom, 10)
         }
-        .frame(width: 228)
-        .liquidGlassSidebar(isDark: theme.isDark, cornerRadius: 18)
+        .frame(width: 224)
+        .background(
+            ZStack {
+                VisualEffectSurface(material: .sidebar, blendingMode: .behindWindow)
+                theme.leftRailTint
+            }
+        )
     }
 }

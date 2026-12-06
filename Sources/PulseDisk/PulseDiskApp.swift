@@ -53,6 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         syncTopBarWidgetVisibilityAndContent()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        viewModel?.stopSpeedBenchmark()
+        DiskSpeedBenchmarkService.cleanupStaleBenchmarkFiles()
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         viewModel?.refreshSystemAppearance()
     }
@@ -86,8 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.minSize = NSSize(width: 1264, height: 680)
-        window.setFrameAutosaveName("PulseDiskMainWindow")
+        window.minSize = NSSize(width: 1020, height: 660)
+        window.setFrameAutosaveName("PulseDiskMainWindowV2")
         syncWindowAppearance()
     }
 
@@ -152,8 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.statusPopover = pop
         }
 
-        let primary = vm.liveHardwareDrives.first ?? vm.selectedDrive
-        let proj = primary.map { LifespanProjector.project(snapshot: $0, runtime: vm.runtime) }
+        let primary = vm.primaryHardwareDrive
+        let proj = vm.primaryHardwareProjection
         let cols = TopBarStatusRenderer.columns(
             style: vm.preferences.menuBarMetric,
             drive: primary,

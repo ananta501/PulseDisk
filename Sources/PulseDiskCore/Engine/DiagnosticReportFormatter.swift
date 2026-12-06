@@ -10,7 +10,7 @@ public enum DiagnosticReportFormatter {
     ) -> String {
         let iso = ISO8601DateFormatter()
         var lines: [String] = []
-        lines.append("# PulseDisk S.M.A.R.T. & Lifespan Report")
+        lines.append("# PulseDisk v\(PulseDiskVersion.current) — S.M.A.R.T. & Lifespan Diagnostic Report")
         lines.append("")
         lines.append("- **Drive**: \(snapshot.model) (`\(snapshot.bsdName)`)")
         lines.append("- **Volume**: \(snapshot.volumeName)")
@@ -19,7 +19,7 @@ public enum DiagnosticReportFormatter {
         lines.append("- **Telemetry Source**: \(snapshot.source.badgeTitle) (\(snapshot.completeness.displayTitle))")
         lines.append("- **Captured At**: \(iso.string(from: snapshot.capturedAt))")
         lines.append("")
-        lines.append("## Key Health Ratings (DriveDx-Style Summary)")
+        lines.append("## Key Health Ratings")
         lines.append("- **Overall Health Status**: **\(snapshot.overallHealthTier.displayTitle)** (\(snapshot.overallHealthRating)%)")
         if let lifeLeft = snapshot.ssdLifetimeLeftPercent {
             lines.append("- **SSD Lifetime Left**: **\(lifeLeft)%** (`\(snapshot.lifetimeLevel.displayTitle)`)")
@@ -28,7 +28,7 @@ public enum DiagnosticReportFormatter {
         }
         lines.append("- **Thermal & Space Headroom**: **\(snapshot.thermalAndSpaceRating)%** (\(String(format: "%.1f%%", snapshot.freeSpacePercent)) free of \(StorageFormatter.bytes(snapshot.totalCapacityBytes)))")
         lines.append("")
-        lines.append("## SSD Lifespan Trajectory (Created Tech Methodology)")
+        lines.append("## SSD Lifespan Trajectory")
         lines.append("- **Headline**: \(projection.plainHeadline)")
         lines.append("- **Effective Daily Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)) (\(projection.effectiveBasisLabel))")
         if let lifeBPD = projection.lifetimeBytesPerDay {
@@ -72,7 +72,7 @@ public enum DiagnosticReportFormatter {
             lines.append("")
         }
 
-        lines.append("_Generated locally by PulseDisk (100% Free & Strictly Read-Only SSD Monitor for macOS)._")
+        lines.append("_Generated locally by PulseDisk v\(PulseDiskVersion.current) (100% Free Open-Source macOS SSD Diagnostics)._")
         return lines.joined(separator: "\n")
     }
 }

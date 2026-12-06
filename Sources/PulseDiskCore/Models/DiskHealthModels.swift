@@ -111,7 +111,7 @@ public enum CollectorSource: String, Codable, CaseIterable, Sendable {
         case .dualVerified: return "smartctl + IOKit Verified"
         case .smartctlPasted: return "Decoded smartctl Report"
         case .macOSFallback: return "macOS Read-Only I/O"
-        case .referenceSample: return "Video Benchmark"
+        case .referenceSample: return "Reference Profile"
         }
     }
 }
@@ -158,7 +158,7 @@ public enum IndicatorCategory: String, Codable, CaseIterable, Sendable {
     }
 }
 
-// MARK: - Individual SMART Health Indicator (DriveDx + Video Context)
+// MARK: - Individual SMART Health Indicator
 
 public struct SMARTIndicator: Identifiable, Codable, Equatable, Sendable {
     public var id: String
@@ -171,7 +171,7 @@ public struct SMARTIndicator: Identifiable, Codable, Equatable, Sendable {
     public var isPreFailCritical: Bool
     public var deltaText: String?
     public var plainExplanation: String
-    public var videoTakeaway: String?
+    public var technicalNote: String?
     public var recommendation: String
 
     public init(
@@ -185,7 +185,7 @@ public struct SMARTIndicator: Identifiable, Codable, Equatable, Sendable {
         isPreFailCritical: Bool = false,
         deltaText: String? = nil,
         plainExplanation: String,
-        videoTakeaway: String? = nil,
+        technicalNote: String? = nil,
         recommendation: String = "No action needed."
     ) {
         self.id = id
@@ -198,12 +198,12 @@ public struct SMARTIndicator: Identifiable, Codable, Equatable, Sendable {
         self.isPreFailCritical = isPreFailCritical
         self.deltaText = deltaText
         self.plainExplanation = plainExplanation
-        self.videoTakeaway = videoTakeaway
+        self.technicalNote = technicalNote
         self.recommendation = recommendation
     }
 }
 
-// MARK: - Diagnostic Finding (DriveDx Problems Summary & Actionable Guidance)
+// MARK: - Diagnostic Finding (Actionable Health Guidance)
 
 public struct DiagnosticFinding: Identifiable, Codable, Equatable, Sendable {
     public var id: String

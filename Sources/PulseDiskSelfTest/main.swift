@@ -17,14 +17,15 @@ struct PulseDiskSelfTest {
     }
 
     static func main() {
-        print("==> Running PulseDisk Core & Read-Only Safety Suite...")
+        print("==> Running PulseDisk v\(PulseDiskVersion.current) Core, Benchmark & Safety Suite...")
 
         testReadOnlySmartctlPolicy()
         testSmartctlJSONAndPlainTextParsing()
-        testCreatedTechLifespanTrajectoryMath()
-        testDriveDxHealthScoringAndCompletenessSeparation()
+        testLifespanTrajectoryFormulas()
+        testHealthScoringAndCompletenessSeparation()
         testStorageContractBackwardCompatibility()
         testLiveReadOnlySystemTelemetry()
+        testSpeedBenchmarkSafetyAndMatrix()
 
         print("\n==> Summary: \(passed) passed, \(failed) failed")
         if failed > 0 {
@@ -32,7 +33,45 @@ struct PulseDiskSelfTest {
         }
     }
 
-    // 1. Provable Read-Only Policy Guard
+    private static func makeCalibrationDrive() -> DriveSnapshot {
+        var snap = DriveSnapshot(
+            diskIdentity: "test-apple-nvme-256",
+            bsdName: "disk0",
+            volumeName: "Macintosh HD",
+            model: "APPLE SSD AP0256Q",
+            serialNumber: "TESTSERIAL256",
+            firmware: "873.40.4",
+            interconnect: "Apple Fabric (NVMe)",
+            protocolKind: .nvme,
+            isInternal: true,
+            isReferenceProfile: false,
+            referenceDaysActive: 365.0,
+            source: .dualVerified,
+            completeness: .fullSMART,
+            totalCapacityBytes: 256_000_000_000,
+            availableCapacityBytes: 84_000_000_000,
+            bootBytesRead: 1_420_000_000_000,
+            bootBytesWritten: 948_000_000_000,
+            smartOverallPassed: true,
+            criticalWarningBits: 0x00,
+            temperatureCelsius: 38,
+            availableSparePercent: 100,
+            availableSpareThresholdPercent: 99,
+            percentageUsed: 7,
+            totalBytesRead: 142_000_000_000_000,
+            totalBytesWritten: 105_000_000_000_000,
+            hostReadCommands: 2_840_120_000,
+            hostWriteCommands: 2_190_450_000,
+            powerOnHours: 3_650,
+            powerCycles: 312,
+            unsafeShutdowns: 4,
+            mediaAndIntegrityErrors: 0,
+            errorLogEntries: 0
+        )
+        DriveHealthEvaluator.evaluate(snapshot: &snap)
+        return snap
+    }
+
     private static func testReadOnlySmartctlPolicy() {
         print("\n-- Gate 1: Read-Only smartctl Security & Safety Policy --")
         let valid = try? SmartctlReadOnlyPolicy.buildReadOnlyCommand(
@@ -41,8 +80,6 @@ struct PulseDiskSelfTest {
             bridge: .nvme
         )
         expect(valid?.arguments == ["--json=c", "-a", "-d", "nvme", "/dev/disk0"], "Allows whole-disk read-only NVMe query")
-
-        // Reject partitions, rdisk, shell injection, and write/self-test flags
         expect((try? SmartctlReadOnlyPolicy.buildReadOnlyCommand(executablePath: "/opt/homebrew/bin/smartctl", diskNode: "disk0s1")) == nil, "Rejects partition disk0s1")
         expect((try? SmartctlReadOnlyPolicy.buildReadOnlyCommand(executablePath: "/opt/homebrew/bin/smartctl", diskNode: "/dev/rdisk0")) == nil, "Rejects raw character device /dev/rdisk0")
         expect((try? SmartctlReadOnlyPolicy.buildReadOnlyCommand(executablePath: "/usr/bin/dd", diskNode: "disk0")) == nil, "Rejects non-smartctl binary")
@@ -50,7 +87,6 @@ struct PulseDiskSelfTest {
         expect((try? SmartctlReadOnlyPolicy.verifyArgumentsAreStrictlyReadOnly(["-s", "on", "/dev/disk0"])) == nil, "Blocks SMART state mutation (-s)")
     }
 
-    // 2. smartctl JSON + Plain Text Parsing
     private static func testSmartctlJSONAndPlainTextParsing() {
         print("\n-- Gate 2: smartmontools JSON & Plain-Text Decoding --")
         let sampleJSON = """
@@ -105,49 +141,35 @@ struct PulseDiskSelfTest {
         expect(parsedText?.totalBytesWritten == 205_078_125 * 512_000, "Parses comma-formatted plain-text Data Units Written")
     }
 
-    // 3. Created Tech Video Trajectory Math Verification (`watch?v=r9MXWjpO7Ao`)
-    private static func testCreatedTechLifespanTrajectoryMath() {
-        print("\n-- Gate 3: Created Tech Video Lifespan & Daily Write Formulas --")
-        let refs = MacSystemTelemetryCollector.makeVideoReferenceProfiles()
-        guard let m1Air = refs.first else {
-            expect(false, "Missing M1 Air reference profile")
-            return
-        }
-        let proj = LifespanProjector.project(snapshot: m1Air)
+    private static func testLifespanTrajectoryFormulas() {
+        print("\n-- Gate 3: SSD Lifespan & Daily Write Projection Formulas --")
+        let drive = makeCalibrationDrive()
+        let proj = LifespanProjector.project(snapshot: drive)
         let gbPerDay = (proj.lifetimeBytesPerDay ?? 0) / 1_000_000_000.0
-        // Video: 105,000 GB / 365 days = 287.67 GB/day!
-        expect(abs(gbPerDay - 287.67) < 1.0, "Matches video's ~287 GB/day calculation (got \(String(format: "%.2f", gbPerDay)))")
+        expect(abs(gbPerDay - 287.67) < 1.0, "Computes daily write pace accurately (got \(String(format: "%.2f", gbPerDay)) GB/day)")
 
-        // Video: 100 / 7% = 14.285 years total (13.285 years remaining after 1 year)!
         let totalYrs = proj.ratedTotalLifespanYears ?? 0
-        expect(abs(totalYrs - 14.285) < 0.15, "Matches video's 100 / 7% = 14.2 years total lifespan (got \(String(format: "%.2f", totalYrs)))")
-
-        // Video: 2 PB ceiling at 105 TB/yr = ~19.0 years total (~18.0 years remaining)
-        expect(proj.enduranceCeilingTBWBytes == 2_000_000_000_000_000, "256 GB endurance ceiling defaults to 2 PB (2,000 TB)")
-        expect(proj.enduranceCeilingRemainingYears > 17.5 && proj.enduranceCeilingRemainingYears < 18.6, "Computes remaining years to 2 PB ceiling accurately")
+        expect(abs(totalYrs - 14.285) < 0.15, "Computes 100 / 7% = 14.29 years rated horizon (got \(String(format: "%.2f", totalYrs)))")
+        expect(proj.enduranceCeilingTBWBytes == 2_000_000_000_000_000, "256 GB extended flash horizon defaults to 2 PB (2,000 TB)")
+        expect(proj.enduranceCeilingRemainingYears > 17.5 && proj.enduranceCeilingRemainingYears < 18.6, "Computes remaining years to extended 2 PB horizon")
     }
 
-    // 4. DriveDx 4-Tier Health Scoring & Completeness Separation
-    private static func testDriveDxHealthScoringAndCompletenessSeparation() {
-        print("\n-- Gate 4: DriveDx 4-Tier Health & USB Bridge Separation --")
-        // Apple 99% Spare Threshold with 100% Spare must be HEALTHY (not false pre-fail)
-        let refs = MacSystemTelemetryCollector.makeVideoReferenceProfiles()
-        expect(refs[0].overallHealthTier == .ok && refs[0].overallHealthRating == 100, "Healthy Apple SSD (100% spare / 99% threshold / 7% wear) scores 100% OK")
-        expect(refs[0].ssdLifetimeLeftPercent == 93 && refs[0].lifetimeLevel == .good, "7% used reports 93% SSD Lifetime Left (GOOD)")
+    private static func testHealthScoringAndCompletenessSeparation() {
+        print("\n-- Gate 4: 4-Tier Health Scoring & USB Bridge Separation --")
+        let healthy = makeCalibrationDrive()
+        expect(healthy.overallHealthTier == .ok && healthy.overallHealthRating == 100, "Healthy Apple SSD (100% spare / 99% threshold / 7% wear) scores 100% OK")
+        expect(healthy.ssdLifetimeLeftPercent == 93 && healthy.lifetimeLevel == .good, "7% wear reports 93% Rated Endurance Left (GOOD)")
 
-        // Pre-fail on media integrity errors
-        var degrading = refs[0]
+        var degrading = healthy
         degrading.mediaAndIntegrityErrors = 3
         DriveHealthEvaluator.evaluate(snapshot: &degrading)
         expect(degrading.overallHealthTier == .preFail, "Non-zero media integrity errors trigger Pre-Fail tier")
 
-        // Failed on critical warning bit
-        var failing = refs[0]
+        var failing = healthy
         failing.criticalWarningBits = 0x08
         DriveHealthEvaluator.evaluate(snapshot: &failing)
         expect(failing.overallHealthTier == .failed, "NVMe read-only critical warning bit triggers Failed tier")
 
-        // USB bridge blocked must NOT false-alarm as Failed/Pre-Fail
         let blockedJSON = """
         {
           "device": { "name": "/dev/disk4", "type": "usb" },
@@ -160,7 +182,6 @@ struct PulseDiskSelfTest {
         expect(blockedSnap?.completeness == .usbBridgeBlocked && blockedSnap?.overallHealthTier == .unknown, "USB SAT block separates TelemetryCompleteness from drive failure")
     }
 
-    // 5. Storage Contract & Serial Redaction Tests
     private static func testStorageContractBackwardCompatibility() {
         print("\n-- Gate 5: Tolerant History Storage Contract & Serial Redaction --")
         let futureJSON = """
@@ -208,7 +229,6 @@ struct PulseDiskSelfTest {
         expect(loaded.first?.redactedSerial(hideSerial: true) == "••••••••9876", "Redacts hardware serial number leaving only last 4 chars")
     }
 
-    // 6. Live Read-Only macOS Telemetry & Embedded M-Series Engine
     private static func testLiveReadOnlySystemTelemetry() {
         print("\n-- Gate 6: Live Read-Only macOS System Telemetry & Embedded smartctl --")
         let install = SmartctlReadOnlyPolicy.locateSmartctlInstallation()
@@ -224,14 +244,12 @@ struct PulseDiskSelfTest {
             expect(cmd?.arguments.contains("-B") == true, "Passes verified embedded -B drivedb.h flag cleanly")
         }
 
-        let bundle = MacSystemTelemetryCollector.collectAllReadOnly(includeReferenceProfiles: true)
-        expect(!bundle.drives.isEmpty, "Enumerates at least primary internal Mac drive + reference profiles")
+        let bundle = MacSystemTelemetryCollector.collectAllReadOnly()
+        expect(!bundle.drives.isEmpty, "Enumerates live internal Mac drive")
         expect(!bundle.runtime.chipBrand.isEmpty, "Detects Apple Silicon SoC (\(bundle.runtime.chipBrand), \(bundle.runtime.cpuCoreCount) cores)")
-        expect(bundle.runtime.isArm64Native && !bundle.runtime.isRosettaTranslated, "Verifies native arm64 execution (Rosetta not forced)")
+        expect(bundle.runtime.isArm64Native && !bundle.runtime.isRosettaTranslated, "Verifies native arm64 execution")
         expect(bundle.runtime.uptimeSeconds > 0, "Reads Darwin sysctl kern.boottime uptime (\(bundle.runtime.formattedUptime))")
-        expect(bundle.runtime.physicalRAMBytes > 0, "Reads physical unified RAM (\(StorageFormatter.bytes(bundle.runtime.physicalRAMBytes, decimals: 0)))")
 
-        // Verify Force-Install / Quarantine / Rosetta advisories trigger accurately
         let simulatedForceInstall = SystemRuntimeSummary(
             bootDate: Date(),
             uptimeSeconds: 3600,
@@ -255,7 +273,7 @@ struct PulseDiskSelfTest {
             isInstalledInApplications: false
         )
         let advisories = simulatedForceInstall.installationAdvisories
-        expect(advisories.count == 2 && advisories.allSatisfy(\.isWarning), "Generates Rosetta/non-M-series and Gatekeeper AppTranslocation force-install guidance")
+        expect(advisories.count == 2 && advisories.allSatisfy(\.isWarning), "Generates Rosetta/non-M-series and Gatekeeper AppTranslocation advisories")
 
         if let first = bundle.drives.first {
             let proj = LifespanProjector.project(snapshot: first, runtime: bundle.runtime)
@@ -266,7 +284,28 @@ struct PulseDiskSelfTest {
                 topWriters: bundle.topWriters,
                 redactSerial: true
             )
-            expect(md.contains("PulseDisk S.M.A.R.T. & Lifespan Report"), "Generates redacted Markdown diagnostic report")
+            expect(md.contains("PulseDisk v\(PulseDiskVersion.current)"), "Generates redacted Markdown diagnostic report with current version")
         }
+    }
+
+    private static func testSpeedBenchmarkSafetyAndMatrix() {
+        print("\n-- Gate 7: Disk Speed Benchmark Safety & Workload Matrix --")
+        expect((try? DiskSpeedBenchmarkService.validateTargetDirectory(URL(fileURLWithPath: "/dev"))) == nil, "Rejects /dev as benchmark target")
+        expect((try? DiskSpeedBenchmarkService.validateTargetDirectory(URL(fileURLWithPath: "/System/Library"))) == nil, "Rejects /System as benchmark target")
+
+        let wearStr = BenchmarkStressSize.standard1GB.wearImpactPercentText(ratedTBWBytes: 300_000_000_000_000)
+        expect(wearStr == "< 0.001% of rated TBW", "Computes transparent wear impact preview (\(wearStr))")
+
+        let sampleRes = DiskSpeedBenchmarkResult(
+            targetVolumeName: "Macintosh HD",
+            stressSizeMB: 1024,
+            sequentialWriteMBps: 4680,
+            sequentialReadMBps: 5420,
+            random4KWriteMBps: 310,
+            random4KReadMBps: 88,
+            startTempCelsius: 35,
+            endTempCelsius: 38
+        )
+        expect(sampleRes.workloadReadiness.allSatisfy(\.passed), "Fast Apple Silicon NVMe passes all 4 pro workload readiness checks")
     }
 }

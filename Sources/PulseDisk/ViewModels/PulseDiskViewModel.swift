@@ -3,42 +3,65 @@ import PulseDiskCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+private final class AtomicCancelBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+}
+
 @MainActor
 final class PulseDiskViewModel: ObservableObject {
     @Published var preferences: AppPreferences {
         didSet {
             preferences.save()
-            reevaluateAllSnapshots()
-            onMenuBarNeedsRefresh?()
-            onAppearanceChanged?()
+            if oldValue.freeSpaceWarningPercent != preferences.freeSpaceWarningPercent
+                || oldValue.tempWarningCelsius != preferences.tempWarningCelsius {
+                reevaluateAllSnapshots()
+            }
+            if oldValue.enableTopBarWidget != preferences.enableTopBarWidget
+                || oldValue.menuBarMetric != preferences.menuBarMetric {
+                onMenuBarNeedsRefresh?()
+            }
+            if oldValue.themeMode != preferences.themeMode {
+                onAppearanceChanged?()
+            }
         }
     }
 
     @Published var systemIsDark: Bool = true
-    @Published var focusMode: WorkspaceFocusMode = .monitor {
-        didSet {
-            if focusMode == .simulator {
-                activeSection = .trajectory
-                preferences.useScenarioWriteOverride = true
-            } else {
-                preferences.useScenarioWriteOverride = false
-            }
-        }
-    }
-    @Published var activeSection: DashboardSection = .overview
+    @Published var activeSection: DashboardSection = .healthAndLifespan
 
     @Published private(set) var drives: [DriveSnapshot] = []
-    @Published var selectedDriveID: String = "" {
-        didSet {
-            syncDefaultSelectedIndicator()
-            onMenuBarNeedsRefresh?()
-        }
-    }
-    @Published var selectedIndicatorID: String? = nil
+    @Published var selectedDriveID: String = ""
+    @Published var expandedIndicatorID: String? = "percentage_used"
 
     @Published private(set) var topWriters: [ProcessWriteSummary] = []
     @Published private(set) var runtime: SystemRuntimeSummary? = nil
     @Published private(set) var historySnapshots: [DriveSnapshot] = []
+
+    // Blackmagic-style Speed Benchmark State (Strictly User-Initiated)
+    @Published var benchmarkStressSize: BenchmarkStressSize = .standard1GB
+    @Published var benchmarkTargetURL: URL? = nil
+    @Published var benchmarkPhase: BenchmarkPhase = .idle
+    @Published var benchmarkProgress: Double = 0.0
+    @Published var liveWriteMBps: Double = 0.0
+    @Published var liveReadMBps: Double = 0.0
+    @Published var liveRandom4KWriteMBps: Double = 0.0
+    @Published var liveRandom4KReadMBps: Double = 0.0
+    @Published var benchmarkErrorMessage: String? = nil
+    @Published private(set) var lastBenchmarkResult: DiskSpeedBenchmarkResult? = nil
+    @Published private(set) var benchmarkHistory: [DiskSpeedBenchmarkResult] = []
 
     @Published var isRefreshing: Bool = false
     @Published var statusToast: String? = nil
@@ -46,6 +69,7 @@ final class PulseDiskViewModel: ObservableObject {
     @Published var activeSettingsTab: SettingsSheetTab = .generalAndWidget
     @Published var isShowingSmartctlSheet: Bool = false
     @Published var pastedSmartctlText: String = ""
+    @Published var showCalibrationControls: Bool = false
 
     var onPresentMainWindowRequested: (() -> Void)?
     var onAppearanceChanged: (() -> Void)?
@@ -54,9 +78,11 @@ final class PulseDiskViewModel: ObservableObject {
     private let historyStore = SnapshotHistoryStore()
     private var refreshTimer: Timer?
     private var importedSnapshots: [DriveSnapshot] = []
+    private var activeCancelBox: AtomicCancelBox? = nil
 
     init() {
         self.preferences = AppPreferences.load()
+        DiskSpeedBenchmarkService.cleanupStaleBenchmarkFiles()
         refreshSystemAppearance()
         self.historySnapshots = historyStore.loadSnapshots()
         refreshTelemetry(recordToHistory: true)
@@ -81,20 +107,23 @@ final class PulseDiskViewModel: ObservableObject {
         drives.filter { !$0.isReferenceProfile }
     }
 
-    var referenceBenchmarkDrives: [DriveSnapshot] {
-        drives.filter { $0.isReferenceProfile }
+    /// Always pinned to the primary physical Mac SSD (never shifted by tab switches or What-If sliders).
+    var primaryHardwareDrive: DriveSnapshot? {
+        liveHardwareDrives.first ?? drives.first
+    }
+
+    var primaryHardwareProjection: LifespanProjection? {
+        guard let primary = primaryHardwareDrive else { return nil }
+        let hist = historySnapshots.filter { $0.diskIdentity == primary.diskIdentity }
+        return LifespanProjector.project(
+            snapshot: primary,
+            historyForDisk: hist,
+            runtime: runtime
+        )
     }
 
     var selectedDrive: DriveSnapshot? {
         drives.first(where: { $0.diskIdentity == selectedDriveID }) ?? drives.first
-    }
-
-    var selectedIndicator: SMARTIndicator? {
-        guard let drive = selectedDrive else { return nil }
-        if let id = selectedIndicatorID, let match = drive.indicators.first(where: { $0.id == id }) {
-            return match
-        }
-        return drive.indicators.first
     }
 
     var historyForSelectedDrive: [DriveSnapshot] {
@@ -105,8 +134,22 @@ final class PulseDiskViewModel: ObservableObject {
 
     var currentProjection: LifespanProjection {
         guard let drive = selectedDrive else {
-            let dummy = MacSystemTelemetryCollector.makeVideoReferenceProfiles()[0]
-            return LifespanProjector.project(snapshot: dummy)
+            let fallback = DriveSnapshot(
+                diskIdentity: "fallback",
+                bsdName: "disk0",
+                volumeName: "Macintosh HD",
+                model: "Apple Internal SSD",
+                serialNumber: "",
+                firmware: "",
+                interconnect: "Apple Fabric",
+                protocolKind: .nvme,
+                isInternal: true,
+                source: .macOSFallback,
+                completeness: .basicOSOnly,
+                totalCapacityBytes: 512_000_000_000,
+                availableCapacityBytes: 256_000_000_000
+            )
+            return LifespanProjector.project(snapshot: fallback, runtime: runtime)
         }
         return LifespanProjector.project(
             snapshot: drive,
@@ -117,19 +160,23 @@ final class PulseDiskViewModel: ObservableObject {
         )
     }
 
-    var menuBarSummaryText: String {
-        guard let drive = liveHardwareDrives.first ?? selectedDrive else {
-            return ""
+    var isBenchmarkRunning: Bool {
+        switch benchmarkPhase {
+        case .writingSequential, .readingSequential, .random4K, .cleaningUp:
+            return true
+        default:
+            return false
         }
-        let cols = TopBarStatusRenderer.columns(
-            style: preferences.menuBarMetric,
-            drive: drive,
-            projection: currentProjection
-        )
-        return cols.map { "\($0.topLabel) \($0.bottomValue)" }.joined(separator: " · ")
     }
 
-    // MARK: - Actions (100% Strictly Read-Only)
+    var benchmarkTargetDisplayName: String {
+        if let url = benchmarkTargetURL {
+            return url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
+        }
+        return selectedDrive?.volumeName ?? "Macintosh HD (App Cache)"
+    }
+
+    // MARK: - Telemetry & Snapshot Actions (100% Read-Only)
 
     func openSettings(tab: SettingsSheetTab = .generalAndWidget) {
         activeSettingsTab = tab
@@ -144,13 +191,11 @@ final class PulseDiskViewModel: ObservableObject {
     func refreshTelemetry(recordToHistory: Bool = false, showToast: Bool = false) {
         isRefreshing = true
         let prevMap = historyStore.latestSnapshotsByIdentity()
-        let includeRefs = preferences.showVideoReferenceProfiles
         let freeWarn = preferences.freeSpaceWarningPercent
         let tempWarn = preferences.tempWarningCelsius
 
         let bundle = MacSystemTelemetryCollector.collectAllReadOnly(
-            previousSnapshotsByIdentity: prevMap,
-            includeReferenceProfiles: includeRefs
+            previousSnapshotsByIdentity: prevMap
         )
 
         var combined = bundle.drives
@@ -173,7 +218,6 @@ final class PulseDiskViewModel: ObservableObject {
            let first = combined.first {
             selectedDriveID = first.diskIdentity
         }
-        syncDefaultSelectedIndicator()
 
         if recordToHistory {
             self.historySnapshots = historyStore.recordSnapshots(combined, forceAppend: false)
@@ -183,7 +227,7 @@ final class PulseDiskViewModel: ObservableObject {
         onMenuBarNeedsRefresh?()
 
         if showToast {
-            presentToast("Read-only S.M.A.R.T. & process telemetry refreshed")
+            presentToast("S.M.A.R.T. & system telemetry refreshed")
         }
     }
 
@@ -191,6 +235,104 @@ final class PulseDiskViewModel: ObservableObject {
         self.historySnapshots = historyStore.recordSnapshots(drives, forceAppend: true)
         presentToast("Saved local S.M.A.R.T. snapshot (\(historyForSelectedDrive.count) recorded)")
     }
+
+    // MARK: - User-Initiated Blackmagic-Style Speed Benchmark
+
+    func chooseBenchmarkFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Select Target Folder"
+        panel.message = "Choose a writable folder on the internal or external SSD you want to benchmark."
+        if panel.runModal() == .OK, let url = panel.url {
+            benchmarkTargetURL = url
+            presentToast("Benchmark target set to \(url.lastPathComponent)")
+        }
+    }
+
+    func startSpeedBenchmark() {
+        guard !isBenchmarkRunning else { return }
+        benchmarkErrorMessage = nil
+        benchmarkPhase = .writingSequential
+        benchmarkProgress = 0.02
+        liveWriteMBps = 0
+        liveReadMBps = 0
+        liveRandom4KWriteMBps = 0
+        liveRandom4KReadMBps = 0
+
+        let cancelBox = AtomicCancelBox()
+        activeCancelBox = cancelBox
+
+        let targetURL = benchmarkTargetURL
+        let volName = benchmarkTargetDisplayName
+        let stress = benchmarkStressSize
+        let startTemp = selectedDrive?.temperatureCelsius
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                let result = try DiskSpeedBenchmarkService.runBenchmark(
+                    targetDirectory: targetURL,
+                    targetVolumeName: volName,
+                    stressSize: stress,
+                    startTempCelsius: startTemp,
+                    readCurrentTemp: {
+                        MacSystemTelemetryCollector.collectAllReadOnly().drives.first?.temperatureCelsius
+                    },
+                    shouldCancel: { cancelBox.isCancelled },
+                    onProgress: { update in
+                        Task { @MainActor [weak self] in
+                            guard let self else { return }
+                            self.benchmarkPhase = update.phase
+                            self.benchmarkProgress = update.progress
+                            self.liveWriteMBps = update.liveWriteMBps
+                            self.liveReadMBps = update.liveReadMBps
+                            self.liveRandom4KWriteMBps = update.liveRandom4KWriteMBps
+                            self.liveRandom4KReadMBps = update.liveRandom4KReadMBps
+                        }
+                    }
+                )
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.activeCancelBox = nil
+                    self.benchmarkPhase = .completed
+                    self.benchmarkProgress = 1.0
+                    self.liveWriteMBps = result.sequentialWriteMBps
+                    self.liveReadMBps = result.sequentialReadMBps
+                    self.liveRandom4KWriteMBps = result.random4KWriteMBps
+                    self.liveRandom4KReadMBps = result.random4KReadMBps
+                    self.lastBenchmarkResult = result
+                    self.benchmarkHistory.insert(result, at: 0)
+                    if self.benchmarkHistory.count > 12 {
+                        self.benchmarkHistory = Array(self.benchmarkHistory.prefix(12))
+                    }
+                    self.presentToast(String(format: "Benchmark complete: %.0f MB/s Write · %.0f MB/s Read", result.sequentialWriteMBps, result.sequentialReadMBps))
+                    self.onMenuBarNeedsRefresh?()
+                }
+            } catch DiskBenchmarkError.cancelled {
+                await MainActor.run { [weak self] in
+                    self?.activeCancelBox = nil
+                    self?.benchmarkPhase = .cancelled
+                    self?.benchmarkProgress = 0
+                    self?.presentToast("Benchmark stopped — temporary file cleaned")
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    self?.activeCancelBox = nil
+                    self?.benchmarkPhase = .failed
+                    self?.benchmarkProgress = 0
+                    self?.benchmarkErrorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func stopSpeedBenchmark() {
+        activeCancelBox?.cancel()
+        benchmarkPhase = .cleaningUp
+    }
+
+    // MARK: - Pasted smartctl Decoder & Reports
 
     func decodePastedSmartctlReport() {
         guard let snap = MacSystemTelemetryCollector.snapshotFromPastedSmartctl(
@@ -206,7 +348,7 @@ final class PulseDiskViewModel: ObservableObject {
         pastedSmartctlText = ""
         refreshTelemetry(recordToHistory: false)
         selectedDriveID = snap.diskIdentity
-        activeSection = .overview
+        activeSection = .healthAndLifespan
         presentToast("Decoded \(snap.model) S.M.A.R.T. report")
     }
 
@@ -233,12 +375,6 @@ final class PulseDiskViewModel: ObservableObject {
         """
     }
 
-    func copyBrewInstallSmartmontools() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("brew install smartmontools", forType: .string)
-        presentToast("Copied `brew install smartmontools` to clipboard")
-    }
-
     func copyHealthCardPNGToClipboard() {
         guard let drive = selectedDrive,
               let pngData = HealthCardRenderer.renderCardPNGData(
@@ -255,7 +391,7 @@ final class PulseDiskViewModel: ObservableObject {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([image])
-        presentToast("Copied 2x Retina SSD Health Card (serial redacted) to clipboard")
+        presentToast("Copied 2x Retina SSD Health Card (serial redacted)")
     }
 
     func saveHealthCardPNGToDisk() {
@@ -281,27 +417,6 @@ final class PulseDiskViewModel: ObservableObject {
         }
     }
 
-    func makeDragCardItemProvider() -> NSItemProvider {
-        guard let drive = selectedDrive,
-              let pngData = HealthCardRenderer.renderCardPNGData(
-                  snapshot: drive,
-                  projection: currentProjection,
-                  runtime: runtime,
-                  hideSerial: preferences.hideSerialNumbers,
-                  isDark: effectiveIsDark
-              ) else {
-            return NSItemProvider()
-        }
-        let tmpURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PulseDisk-\(drive.bsdName)-Health.png")
-        try? pngData.write(to: tmpURL, options: .atomic)
-        if let provider = NSItemProvider(contentsOf: tmpURL) {
-            provider.suggestedName = tmpURL.lastPathComponent
-            return provider
-        }
-        return NSItemProvider()
-    }
-
     func copyMarkdownReportToClipboard() {
         guard let drive = selectedDrive else { return }
         let md = DiagnosticReportFormatter.makeMarkdownReport(
@@ -313,7 +428,7 @@ final class PulseDiskViewModel: ObservableObject {
         )
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(md, forType: .string)
-        presentToast("Copied full Markdown S.M.A.R.T. & Trajectory report")
+        presentToast("Copied Markdown S.M.A.R.T. & Lifespan report")
     }
 
     func exportDiagnosticReportToDisk() {
@@ -341,7 +456,6 @@ final class PulseDiskViewModel: ObservableObject {
         preferences.customOwnedDays = 365.0
         preferences.useScenarioWriteOverride = false
         preferences.scenarioWriteGBPerDay = 50.0
-        focusMode = .monitor
         presentToast("Reset trajectory calibration to live hardware telemetry")
     }
 
@@ -362,25 +476,7 @@ final class PulseDiskViewModel: ObservableObject {
             updated.append(snap)
         }
         updated.append(contentsOf: importedSnapshots)
-        if preferences.showVideoReferenceProfiles {
-            updated.append(contentsOf: MacSystemTelemetryCollector.makeVideoReferenceProfiles(runtime: runtime))
-        }
         self.drives = updated
-        if !updated.contains(where: { $0.diskIdentity == selectedDriveID }), let first = updated.first {
-            selectedDriveID = first.diskIdentity
-        }
-    }
-
-    private func syncDefaultSelectedIndicator() {
-        guard let drive = selectedDrive else {
-            selectedIndicatorID = nil
-            return
-        }
-        if let cur = selectedIndicatorID, drive.indicators.contains(where: { $0.id == cur }) {
-            return
-        }
-        selectedIndicatorID = drive.indicators.first(where: { $0.id == "percentage_used" })?.id
-            ?? drive.indicators.first?.id
     }
 
     private func startBackgroundRefreshTimer() {

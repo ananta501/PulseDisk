@@ -4,10 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT_DIR="$(pwd)"
 APP_NAME="PulseDisk"
-VERSION="1.2.0"
+VERSION="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION")"
+IFS='.' read -r V_MAJ V_MIN V_PAT <<< "${VERSION}"
+BUNDLE_BUILD=$((V_MAJ * 10000 + V_MIN * 100 + V_PAT))
 APP_BUNDLE="${ROOT_DIR}/${APP_NAME}.app"
 
-echo "==> Building ${APP_NAME} v${VERSION} (Release arm64-apple-macosx13.0 for M1–M5 Macs)..."
+echo "==> Building ${APP_NAME} v${VERSION} (build ${BUNDLE_BUILD} · arm64-apple-macosx13.0 for M1–M5 Macs)..."
 swift build --disable-sandbox -c release \
     --arch arm64 \
     -Xcc -mmacosx-version-min=13.0 \
@@ -38,7 +40,7 @@ cp "${ROOT_DIR}/Licenses/smartmontools-7.5/COPYING" "${APP_BUNDLE}/Contents/Reso
 cp "${ROOT_DIR}/Licenses/smartmontools-7.5/AUTHORS" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/AUTHORS"
 cp "${ROOT_DIR}/Licenses/smartmontools-7.5/README" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/README"
 
-echo "==> Generating custom macOS AppIcon.icns..."
+echo "==> Generating Anodized Tachometer macOS AppIcon.icns..."
 cat > /tmp/pulsedisk_gen_icon.swift << 'EOF'
 import AppKit
 import CoreGraphics
@@ -56,63 +58,111 @@ func renderIconPNG(px: Int) -> Data {
     )!
 
     let s = CGFloat(px)
-    let pad = s * 0.09
+    let pad = s * 0.08
     let rect = CGRect(x: pad, y: pad, width: s - pad * 2, height: s - pad * 2)
     let radius = rect.width * 0.225
-    let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    let squircle = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
+    // Space-black anodized Apple Silicon squircle
     ctx.saveGState()
-    ctx.addPath(path)
+    ctx.addPath(squircle)
     ctx.clip()
 
-    let colors = [
-        NSColor(srgbRed: 0.08, green: 0.78, blue: 0.56, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.09, green: 0.50, blue: 0.96, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.22, green: 0.18, blue: 0.52, alpha: 1.0).cgColor
+    let bgColors = [
+        NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 1.0).cgColor,
+        NSColor(srgbRed: 0.11, green: 0.15, blue: 0.24, alpha: 1.0).cgColor,
+        NSColor(srgbRed: 0.04, green: 0.07, blue: 0.13, alpha: 1.0).cgColor
     ] as CFArray
-    var locs: [CGFloat] = [0.0, 0.52, 1.0]
-    let grad = CGGradient(colorsSpace: cs, colors: colors, locations: &locs)!
+    var bgLocs: [CGFloat] = [0.0, 0.52, 1.0]
+    let bgGrad = CGGradient(colorsSpace: cs, colors: bgColors, locations: &bgLocs)!
     ctx.drawLinearGradient(
-        grad,
+        bgGrad,
         start: CGPoint(x: rect.minX, y: rect.maxY),
         end: CGPoint(x: rect.maxX, y: rect.minY),
         options: []
     )
-
-    let cardW = rect.width * 0.62
-    let cardH = rect.height * 0.68
-    let cardRect = CGRect(
-        x: rect.midX - cardW / 2,
-        y: rect.midY - cardH / 2,
-        width: cardW,
-        height: cardH
-    )
-    let cardPath = CGPath(roundedRect: cardRect, cornerWidth: cardW * 0.18, cornerHeight: cardW * 0.18, transform: nil)
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.03), blur: s * 0.07, color: NSColor(calibratedWhite: 0, alpha: 0.35).cgColor)
-    ctx.addPath(cardPath)
-    ctx.setFillColor(NSColor.white.cgColor)
-    ctx.fillPath()
     ctx.restoreGState()
+
+    // Subtle metallic rim
+    ctx.saveGState()
+    ctx.addPath(squircle)
+    ctx.setStrokeColor(NSColor(srgbRed: 0.36, green: 0.45, blue: 0.58, alpha: 0.48).cgColor)
+    ctx.setLineWidth(max(1.5, s * 0.018))
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    // Tachometer track arc (240 degrees)
+    let center = CGPoint(x: s * 0.50, y: s * 0.53)
+    let gaugeR = rect.width * 0.31
+    let startAngle = CGFloat(215.0 * .pi / 180.0)
+    let endAngle = CGFloat(-35.0 * .pi / 180.0)
+    let activeEndAngle = CGFloat(12.0 * .pi / 180.0)
 
     ctx.saveGState()
-    ctx.setStrokeColor(NSColor(srgbRed: 0.98, green: 0.18, blue: 0.28, alpha: 1.0).cgColor)
-    ctx.setLineWidth(max(2.0, s * 0.042))
     ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-
-    let yMid = s * 0.50
-    ctx.move(to: CGPoint(x: cardRect.minX + cardW * 0.15, y: yMid))
-    ctx.addLine(to: CGPoint(x: cardRect.minX + cardW * 0.34, y: yMid))
-    ctx.addLine(to: CGPoint(x: cardRect.minX + cardW * 0.44, y: yMid + cardH * 0.20))
-    ctx.addLine(to: CGPoint(x: cardRect.minX + cardW * 0.56, y: yMid - cardH * 0.18))
-    ctx.addLine(to: CGPoint(x: cardRect.minX + cardW * 0.66, y: yMid + cardH * 0.08))
-    ctx.addLine(to: CGPoint(x: cardRect.minX + cardW * 0.85, y: yMid))
+    ctx.setLineWidth(max(3.0, s * 0.068))
+    ctx.setStrokeColor(NSColor(srgbRed: 0.22, green: 0.28, blue: 0.38, alpha: 0.90).cgColor)
+    ctx.addArc(center: center, radius: gaugeR, startAngle: startAngle, endAngle: endAngle, clockwise: true)
     ctx.strokePath()
 
-    let ledSize = max(3.0, s * 0.048)
-    ctx.setFillColor(NSColor(srgbRed: 0.13, green: 0.79, blue: 0.47, alpha: 1.0).cgColor)
-    ctx.fillEllipse(in: CGRect(x: cardRect.maxX - cardW * 0.24, y: cardRect.minY + cardH * 0.13, width: ledSize, height: ledSize))
+    // Glowing emerald-to-cyan speed arc
+    ctx.setShadow(offset: .zero, blur: s * 0.045, color: NSColor(srgbRed: 0.06, green: 0.78, blue: 0.65, alpha: 0.55).cgColor)
+    ctx.setStrokeColor(NSColor(srgbRed: 0.07, green: 0.80, blue: 0.56, alpha: 1.0).cgColor)
+    ctx.addArc(center: center, radius: gaugeR, startAngle: startAngle, endAngle: CGFloat(75.0 * .pi / 180.0), clockwise: true)
+    ctx.strokePath()
+
+    ctx.setStrokeColor(NSColor(srgbRed: 0.05, green: 0.70, blue: 0.96, alpha: 1.0).cgColor)
+    ctx.addArc(center: center, radius: gaugeR, startAngle: CGFloat(75.0 * .pi / 180.0), endAngle: activeEndAngle, clockwise: true)
+    ctx.strokePath()
     ctx.restoreGState()
+
+    // Precision tachometer needle
+    ctx.saveGState()
+    ctx.setStrokeColor(NSColor.white.cgColor)
+    ctx.setLineWidth(max(2.5, s * 0.042))
+    ctx.setLineCap(.round)
+    let needleAngle = CGFloat(38.0 * .pi / 180.0)
+    let needleTip = CGPoint(
+        x: center.x + cos(needleAngle) * (gaugeR * 0.74),
+        y: center.y + sin(needleAngle) * (gaugeR * 0.74)
+    )
+    ctx.move(to: center)
+    ctx.addLine(to: needleTip)
+    ctx.strokePath()
+
+    let hubR = max(3.5, s * 0.055)
+    ctx.setFillColor(NSColor(srgbRed: 0.07, green: 0.80, blue: 0.56, alpha: 1.0).cgColor)
+    ctx.fillEllipse(in: CGRect(x: center.x - hubR, y: center.y - hubR, width: hubR * 2, height: hubR * 2))
+    ctx.restoreGState()
+
+    // NVMe pill badge at bottom
+    let pillW = rect.width * 0.42
+    let pillH = rect.height * 0.145
+    let pillRect = CGRect(x: s * 0.5 - pillW / 2, y: rect.minY + rect.height * 0.11, width: pillW, height: pillH)
+    let pillPath = CGPath(roundedRect: pillRect, cornerWidth: pillH * 0.45, cornerHeight: pillH * 0.45, transform: nil)
+    ctx.saveGState()
+    ctx.addPath(pillPath)
+    ctx.setFillColor(NSColor(srgbRed: 0.05, green: 0.65, blue: 0.92, alpha: 0.22).cgColor)
+    ctx.fillPath()
+    ctx.addPath(pillPath)
+    ctx.setStrokeColor(NSColor(srgbRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.45).cgColor)
+    ctx.setLineWidth(max(1.0, s * 0.012))
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    let gCtx = NSGraphicsContext(cgContext: ctx, flipped: false)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = gCtx
+    let font = NSFont.monospacedSystemFont(ofSize: pillH * 0.66, weight: .bold)
+    let attrs: [NSAttributedString.Key: Any] = [
+        .font: font,
+        .foregroundColor: NSColor(srgbRed: 0.40, green: 0.84, blue: 1.0, alpha: 1.0)
+    ]
+    let str = "NVMe" as NSString
+    let textSize = str.size(withAttributes: attrs)
+    let drawY = pillRect.midY - (abs(font.descender) + font.capHeight * 0.5)
+    str.draw(at: NSPoint(x: pillRect.midX - textSize.width / 2, y: drawY), withAttributes: attrs)
+    NSGraphicsContext.restoreGraphicsState()
 
     let cgImg = ctx.makeImage()!
     let rep = NSBitmapImageRep(cgImage: cgImg)
@@ -148,7 +198,7 @@ swiftc -swift-version 5 /tmp/pulsedisk_gen_icon.swift -o /tmp/pulsedisk_gen_icon
 /tmp/pulsedisk_gen_icon "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 rm -f /tmp/pulsedisk_gen_icon.swift /tmp/pulsedisk_gen_icon
 
-cat > "${APP_BUNDLE}/Contents/Info.plist" << 'PLIST'
+cat > "${APP_BUNDLE}/Contents/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -170,11 +220,11 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>120</string>
+    <string>${BUNDLE_BUILD}</string>
     <key>NSHumanReadableCopyright</key>
-    <string>PulseDisk v1.2.0 — Free &amp; Open Source (GPL-3.0-or-later) · Read-Only M-Series SSD Monitor</string>
+    <string>PulseDisk v${VERSION} — Free &amp; Open Source (GPL-3.0-or-later) · Apple Silicon SSD Utility</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSArchitecturePriority</key>
@@ -192,7 +242,7 @@ PLIST
 codesign --force --deep --sign - "${APP_BUNDLE}" 2>/dev/null || true
 
 mkdir -p "${ROOT_DIR}/dist"
-rm -f "${ROOT_DIR}/dist/${APP_NAME}-1.0.0-macOS.zip" "${ROOT_DIR}/dist/${APP_NAME}-1.1.0-AppleSilicon-macOS.zip"
+rm -f "${ROOT_DIR}"/dist/${APP_NAME}-*-macOS.zip
 STAGE_DIR="/tmp/pulsedisk-release-stage"
 rm -rf "${STAGE_DIR}"
 mkdir -p "${STAGE_DIR}/PulseDisk-${VERSION}-AppleSilicon"

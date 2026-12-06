@@ -14,21 +14,12 @@
 ## 3. Clean-Room Engineering & Trademark Non-Affiliation
 - **Zero Proprietary Reverse Engineering:** `PulseDisk` was engineered 100% from scratch in clean-room Swift and C using only Apple's publicly shipped macOS SDK headers (`<IOKit/storage/nvme/NVMeSMARTLibExternal.h>`, `<IOKit/storage/IOBlockStorageDriver.h>`, `<sys/sysctl.h>`, `<libproc.h>`) and upstream open-source `smartmontools` JSON schemas. No closed-source commercial binaries were decompiled, patched, or copied.
 - **Independent Project Disclaimer:**
-  - `PulseDisk` is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Apple Inc., BinaryFruit (`DriveDx`), or Created Tech**.
+  - `PulseDisk` is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Apple Inc. or any commercial storage software vendor**.
   - *Mac*, *macOS*, *MacBook Air*, *MacBook Pro*, *Apple Silicon*, and *Time Machine* are trademarks of Apple Inc.
-  - *DriveDx* is a trademark of BinaryFruit. References to DriveDx diagnostic concepts (such as multi-tier pre-fail warnings) and Created Tech's educational SSD endurance formulas are strictly for interoperability education and attribution.
 
-## 4. Provably Read-Only SSD Hardware Safety Boundary
-`PulseDisk` is designed so it **cannot modify, wear down, or corrupt any SSD or HDD**:
-- **Allowed Operations Only:**
-  - Read-only `IONVMeSMARTInterface->SMARTReadData` & `GetIdentifyData` calls via Apple `IOKit`.
-  - Read-only `smartctl --json=c -B <drivedb.h> -a [-d <bridge>] /dev/diskN` queries validated by `SmartctlReadOnlyPolicy` (whole-disk `/dev/disk<digits>` targets only).
-  - Read-only `URLResourceValues` APFS capacity queries, `sysctl` (`kern.boottime`, `hw.memsize`, `vm.swapusage`), and `libproc` (`proc_pid_rusage`) process I/O counters.
-- **Unconditionally Blocked / Absent Operations:**
-  - **Zero** benchmark or speed-test file writes to user drives.
-  - **Zero** S.M.A.R.T. self-test triggers (`-t short`, `-t long`, `-X`) or attribute mutations (`-s`).
-  - **Zero** `diskutil erase/partition/mount/unmount/repair`, `fsck`, `newfs`, or `dd` commands.
-  - **Zero** `/bin/sh` shell interpolation on device paths.
+## 4. Hardware Safety Boundaries (Read-Only Monitoring + Isolated Benchmark)
+- **Passive Monitoring is 100% Read-Only:** S.M.A.R.T. queries (`IONVMeSMARTInterface` & whitelisted `smartctl --json=c -B <drivedb.h> -a /dev/diskN`), APFS capacity checks, `sysctl`, `libproc`, and the Top Bar widget never write to any drive, never run `-t` self-tests, and never invoke `diskutil erase/partition/mount/unmount/repair`, `fsck`, `newfs`, or `dd`.
+- **User-Initiated Speed Benchmark Safety:** The uncached (`F_NOCACHE`) Read/Write Speed Benchmark executes **only** when the user clicks `START`, rejects system/device paths (`/dev`, `/System`, `/usr`), writes solely to a single ordinary temporary file in `Caches` (or user-selected folder), and guarantees immediate atomic removal on completion, Stop, or Quit.
 
 ## 5. Apple Silicon M-Series Compatibility Matrix
 Both `PulseDisk` (`PulseDisk.app/Contents/MacOS/PulseDisk`) and the embedded `smartctl 7.5` (`PulseDisk.app/Contents/Resources/bin/smartctl`) are compiled as native **`arm64`** Mach-O executables with **`minos 13.0`** (`macOS 13.0 Ventura` and newer) and zero external Homebrew `.dylib` dependencies:

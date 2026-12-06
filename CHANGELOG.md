@@ -2,6 +2,12 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.7] - 2026-12-06
+
+### Changed
+- **Flame Orange 2-Stack NAND Pulse App Icon**: Redesigned `AppIcon.icns` and `PulseDiskLogoMark` with a vibrant Vermilion-Orange → Tangerine-Amber gradient squircle, 45° diagonal long shadow, **2 stacked NAND flash IC chips** with left/right metallic gull-wing leads & pin-1 orientation dot, and a compact vermilion-orange heartbeat pulse centered in the top chip.
+- **Flame Orange Main App Color Palette**: Shifted PulseDisk's primary brand color, ambient Frosted Atelier vibrancy glow, active sidebar accents, sliders, timeline bars, and primary buttons to Flame Orange while preserving crisp semantic green for OK health status and checkmarks.
+
 ## [1.2.6] - 2026-12-06
 
 ### Changed

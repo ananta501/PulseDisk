@@ -367,7 +367,7 @@ struct TopBarPopoverWidgetView: View {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [Color(red: 0.04, green: 0.60, blue: 0.45), Color(red: 0.10, green: 0.78, blue: 0.56)],
+                                    colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.55, blue: 0.14)],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )

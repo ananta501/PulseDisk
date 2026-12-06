@@ -1,6 +1,6 @@
 import Foundation
 
 public enum PulseDiskVersion {
-    public static let current = "1.2.6"
-    public static let buildNumber = "10206"
+    public static let current = "1.2.7"
+    public static let buildNumber = "10207"
 }

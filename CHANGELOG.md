@@ -2,6 +2,12 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.14] - 2026-12-06
+
+### Changed
+- **Full-Width Native macOS 26 Liquid Glass Pill Tabs**: Replaced flat `NSSegmentedControl` pickers in Settings (full-width 4-tab bar), Speed Test (`256 MB / 1 GB / 4 GB`), and Top Bar Popover (`Health / Lifespan / Speed`) with `GlassEffectContainer` + `.buttonStyle(.glassProminent)` / `.buttonStyle(.glass)` pills.
+- **Compact Liquid Glass Toggles & Clean Tick-Free Sliders**: Adjusted `LiquidGlassToggle` to `.controlSize(.small)` to match the typography hierarchy while keeping the native macOS 26 refractive lens, and removed dotted tick marks under all sliders for clean continuous Liquid Glass progress bars.
+
 ## [1.2.13] - 2026-12-06
 
 ### Changed

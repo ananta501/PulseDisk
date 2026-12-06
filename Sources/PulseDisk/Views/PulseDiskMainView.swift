@@ -311,8 +311,14 @@ struct PulseDiskMainView: View {
                                 LiquidGlassToggle(isOn: $viewModel.preferences.useCustomOwnedDays, theme: theme)
                             }
                             if viewModel.preferences.useCustomOwnedDays {
-                                Slider(value: $viewModel.preferences.customOwnedDays, in: 30...3650, step: 30)
-                                    .tint(theme.signalMint)
+                                Slider(
+                                    value: Binding(
+                                        get: { viewModel.preferences.customOwnedDays },
+                                        set: { viewModel.preferences.customOwnedDays = ($0 / 15.0).rounded() * 15.0 }
+                                    ),
+                                    in: 30...3650
+                                )
+                                .tint(theme.signalMint)
                             }
                         }
                         .padding(.vertical, 10)
@@ -333,8 +339,14 @@ struct PulseDiskMainView: View {
                                 LiquidGlassToggle(isOn: $viewModel.preferences.useScenarioWriteOverride, theme: theme)
                             }
                             if viewModel.preferences.useScenarioWriteOverride {
-                                Slider(value: $viewModel.preferences.scenarioWriteGBPerDay, in: 10...500, step: 10)
-                                    .tint(theme.signalMint)
+                                Slider(
+                                    value: Binding(
+                                        get: { viewModel.preferences.scenarioWriteGBPerDay },
+                                        set: { viewModel.preferences.scenarioWriteGBPerDay = ($0 / 5.0).rounded() * 5.0 }
+                                    ),
+                                    in: 10...500
+                                )
+                                .tint(theme.signalMint)
                             }
                         }
                         .padding(.vertical, 10)
@@ -1119,41 +1131,21 @@ struct PulseDiskMainView: View {
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(theme.primaryText)
                     Spacer()
-                    if #available(macOS 26.0, *) {
-                        Picker("", selection: $viewModel.benchmarkStressSize) {
-                            ForEach(BenchmarkStressSize.allCases) { sz in
-                                let shortLabel = sz == .quick256MB ? "256 MB" : (sz == .standard1GB ? "1 GB" : "4 GB")
-                                Text(shortLabel).tag(sz)
+                    LiquidGlassToolbarGroup(isDark: theme.isDark, spacing: 6) {
+                        ForEach(BenchmarkStressSize.allCases) { sz in
+                            let active = viewModel.benchmarkStressSize == sz
+                            let shortLabel = sz == .quick256MB ? "256 MB" : (sz == .standard1GB ? "1 GB" : "4 GB")
+                            LiquidGlassPillButton(
+                                title: shortLabel,
+                                isPrimary: active,
+                                isDisabled: viewModel.isBenchmarkRunning,
+                                theme: theme
+                            ) {
+                                viewModel.benchmarkStressSize = sz
                             }
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .tint(theme.signalMint)
-                        .frame(width: 230)
-                        .disabled(viewModel.isBenchmarkRunning)
-                    } else {
-                        HStack(spacing: 3) {
-                            ForEach(BenchmarkStressSize.allCases) { sz in
-                                let active = viewModel.benchmarkStressSize == sz
-                                let shortLabel = sz == .quick256MB ? "256 MB" : (sz == .standard1GB ? "1 GB" : "4 GB")
-                                Button {
-                                    viewModel.benchmarkStressSize = sz
-                                } label: {
-                                    Text(shortLabel)
-                                        .font(.system(size: 11.5, weight: active ? .semibold : .regular, design: .monospaced))
-                                        .foregroundColor(active ? .white : theme.secondaryText)
-                                        .padding(.horizontal, 11)
-                                        .padding(.vertical, 5.5)
-                                        .background(Capsule().fill(active ? theme.signalMint : Color.clear))
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(viewModel.isBenchmarkRunning)
-                                .pointingHandCursor()
-                            }
-                        }
-                        .padding(3)
-                        .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
                     }
+                    .frame(width: 248)
                 }
 
                 Divider().overlay(theme.hairline)

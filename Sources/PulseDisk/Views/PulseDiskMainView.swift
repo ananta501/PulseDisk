@@ -639,13 +639,13 @@ struct PulseDiskMainView: View {
                     .foregroundColor(theme.primaryText)
 
                 VStack(spacing: 0) {
-                    // Row 1: Health score
+                    // Row 1: Health score (Liquid Glass Status Pill + Progress Bar + Score / 100)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Health score")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(theme.primaryText)
-                            Text("Out of 100")
+                            Text(drive.overallHealthTier == .ok ? "All S.M.A.R.T. checks passed" : drive.overallHealthTier.displayTitle)
                                 .font(.system(size: 11.5))
                                 .foregroundColor(theme.secondaryText)
                         }
@@ -657,14 +657,25 @@ struct PulseDiskMainView: View {
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundColor(tierColor)
                             }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3.5)
-                            .background(Capsule().fill(tierColor.opacity(theme.isDark ? 0.16 : 0.12)))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
 
-                            Text("\(drive.overallHealthRating)")
-                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(theme.subtleTrackFill)
+                                    Capsule()
+                                        .fill(tierColor)
+                                        .frame(width: max(4, geo.size.width * CGFloat(max(0, min(100, drive.overallHealthRating))) / 100.0))
+                                }
+                            }
+                            .frame(width: 64, height: 6)
+
+                            Text("\(drive.overallHealthRating)/100")
+                                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                                 .foregroundColor(theme.primaryText)
                                 .monospacedDigit()
+                                .frame(minWidth: 52, alignment: .trailing)
                         }
                     }
                     .padding(.vertical, 11)

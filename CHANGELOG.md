@@ -2,6 +2,13 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.10] - 2026-12-06
+
+### Changed & Added
+- **True Native macOS 26 Liquid Glass (`.glassEffect`)**: Upgraded `LiquidGlassModifier` and `LiquidGlassPillButton` to use native SwiftUI `.glassEffect(.regular.interactive(), in: ...)` on macOS 26+ while keeping crisp `NSVisualEffectView` fallbacks for macOS 13–15 (`arm64 minos 13.0`).
+- **Richer Sidebar Drive Cards & Automatic External Disk Detection**: Upgraded each `Drives` card in the sidebar to display capacity, Internal/External bus type, BSD node, health badge, usage bar, free headroom %, and live temperature, and added `NSWorkspace.didMountNotification` / `didUnmountNotification` observers so external SSDs and drives appear automatically when plugged in.
+- **Refined `Health score` Row & Unified Settings Typography**: Enhanced the `Health score` row with a Liquid Glass status pill + progress bar + `100/100` readout, and redesigned `Settings` (`⌘,`) to use the exact same grouped cards, Liquid Glass capsule tabs, `LiquidGlassToggle`, and typography scale as the main app.
+
 ## [1.2.9] - 2026-12-06
 
 ### Changed

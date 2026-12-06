@@ -10,7 +10,7 @@ struct PulseDiskLeftRail: View {
             // Traffic-light breathing space
             Spacer().frame(height: 36)
 
-            // Brand Header (Matches Image 2)
+            // Brand Header
             HStack(spacing: 10) {
                 PulseDiskLogoMark(size: 32)
 
@@ -19,7 +19,7 @@ struct PulseDiskLeftRail: View {
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(theme.primaryText)
                     Text("SSD health & speed")
-                        .font(.system(size: 11, weight: .regular))
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundColor(theme.secondaryText)
                 }
                 Spacer(minLength: 0)
@@ -29,37 +29,31 @@ struct PulseDiskLeftRail: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    // DRIVES
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Drives")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(theme.sectionHeaderText)
-                            .padding(.horizontal, 14)
+                    // DRIVES (Auto-updates when external SSDs / USB / Thunderbolt disks connect)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Drives")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.sectionHeaderText)
+                            Spacer()
+                            Text("\(viewModel.drives.count)")
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        .padding(.horizontal, 14)
 
-                        VStack(spacing: 4) {
+                        VStack(spacing: 6) {
                             ForEach(viewModel.drives) { drive in
-                                let selected = viewModel.selectedDrive?.diskIdentity == drive.diskIdentity
-                                AppleMusicRailRow(
-                                    title: drive.volumeName,
-                                    subtitle: "\(drive.isInternal ? "Internal" : "External") · \(drive.bsdName)",
-                                    icon: drive.isInternal ? "internaldrive" : "externaldrive",
-                                    iconColor: theme.signalMint,
-                                    badgeText: "\(drive.overallHealthRating)",
-                                    badgeColor: theme.signalMint,
-                                    isSelected: selected,
-                                    theme: theme
-                                ) {
-                                    viewModel.selectedDriveID = drive.diskIdentity
-                                }
+                                driveSidebarCard(drive: drive)
                             }
                         }
                         .padding(.horizontal, 10)
                     }
 
                     // PULSEDISK WORKSPACE
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("PulseDisk")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(theme.sectionHeaderText)
                             .padding(.horizontal, 14)
 
@@ -89,13 +83,13 @@ struct PulseDiskLeftRail: View {
 
             Spacer(minLength: 8)
 
-            // Clean Footer with Subtle Outline Gear Icon (Matches Image 3)
+            // Clean Footer with Subtle Outline Gear Icon
             HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(viewModel.runtime?.chipBrand ?? "Apple Silicon") · read-only monitoring")
-                        .font(.system(size: 11, weight: .regular))
+                    Text("\(viewModel.runtime?.chipBrand ?? "Apple Silicon") · read-only")
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundColor(theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
                     Text("Version \(PulseDiskVersion.current)")
                         .font(.system(size: 11, weight: .regular))
                         .foregroundColor(theme.secondaryText.opacity(0.80))
@@ -110,10 +104,7 @@ struct PulseDiskLeftRail: View {
                         .font(.system(size: 13.5, weight: .regular))
                         .foregroundColor(theme.secondaryText)
                         .frame(width: 28, height: 28)
-                        .background(
-                            Circle()
-                                .fill(theme.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
-                        )
+                        .liquidGlass(isDark: theme.isDark, cornerRadius: 999, interactive: true)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -123,12 +114,96 @@ struct PulseDiskLeftRail: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 14)
         }
-        .frame(width: 216)
+        .frame(width: 222)
         .background(
             ZStack {
                 VisualEffectSurface(material: .sidebar, blendingMode: .behindWindow)
                 theme.leftRailTint
             }
         )
+    }
+
+    private func driveSidebarCard(drive: DriveSnapshot) -> some View {
+        let selected = viewModel.selectedDrive?.diskIdentity == drive.diskIdentity
+        let capStr = StorageFormatter.bytes(drive.totalCapacityBytes, decimals: 0)
+        let usedFrac = max(0.02, min(1.0, (100.0 - drive.freeSpacePercent) / 100.0))
+        let freePctInt = Int(drive.freeSpacePercent.rounded())
+        let tempText = drive.temperatureCelsius.map { "\($0)°C" } ?? ""
+        let metaLine = "\(capStr) · \(drive.isInternal ? "Internal" : "External") · \(drive.bsdName)"
+
+        return Button {
+            viewModel.selectedDriveID = drive.diskIdentity
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    Image(systemName: drive.isInternal ? "internaldrive" : "externaldrive")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(selected ? .white : theme.signalMint)
+                        .frame(width: 16)
+
+                    Text(drive.volumeName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(selected ? .white : theme.primaryText)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Text("\(drive.overallHealthRating)%")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(selected ? .white : theme.emeraldOk)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule().fill(
+                                selected
+                                    ? Color.white.opacity(0.24)
+                                    : theme.emeraldOk.opacity(theme.isDark ? 0.16 : 0.12)
+                            )
+                        )
+                }
+
+                Text(metaLine)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundColor(selected ? Color.white.opacity(0.84) : theme.secondaryText)
+                    .lineLimit(1)
+
+                // Compact Usage Bar + Free % / Temp
+                HStack(spacing: 8) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(selected ? Color.white.opacity(0.28) : theme.subtleTrackFill)
+                            Capsule()
+                                .fill(selected ? Color.white : theme.signalMint)
+                                .frame(width: max(4, geo.size.width * CGFloat(usedFrac)))
+                        }
+                    }
+                    .frame(height: 4)
+
+                    Text(tempText.isEmpty ? "\(freePctInt)% free" : "\(freePctInt)% free · \(tempText)")
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundColor(selected ? Color.white.opacity(0.88) : theme.secondaryText)
+                        .lineLimit(1)
+                }
+                .frame(height: 12)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(
+                        selected
+                            ? theme.signalMint
+                            : (theme.isDark ? Color.white.opacity(0.05) : Color.white.opacity(0.75))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.clear : theme.flatCardBorder, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointingHandCursor()
     }
 }

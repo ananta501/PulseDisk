@@ -2,6 +2,14 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.11] - 2026-12-06
+
+### Changed
+- **Authentic macOS 26 Tahoe Native Liquid Glass Controls (with macOS 13–15 Fallbacks)**:
+  - Switched `LiquidGlassToggle` to Apple's native `.toggleStyle(.switch)` so pressing, holding, or dragging any toggle displays macOS 26's real refractive magnifying-glass lens, with standard native switch fallback on macOS 13–15.
+  - Switched `LiquidGlassPillButton` and `LiquidGlassToolbarGroup` (`S.M.A.R.T.` action bar) to native `GlassEffectContainer` + `.buttonStyle(.glassProminent)` / `.buttonStyle(.glass)` on macOS 26+, with frosted capsule fallbacks on macOS 13–15.
+  - Switched segmented tab bars (`Stress size`, `Settings` tabs, and `Top Bar Popover` tabs) to native `.pickerStyle(.segmented)` on macOS 26+ for authentic refractive Liquid Glass sliding lens physics, with capsule tab fallbacks on macOS 13–15.
+
 ## [1.2.10] - 2026-12-06
 
 ### Changed & Added

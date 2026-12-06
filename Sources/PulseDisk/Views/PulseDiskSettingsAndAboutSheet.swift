@@ -32,36 +32,47 @@ struct PulseDiskSettingsAndAboutSheet: View {
                     .keyboardShortcut(.defaultAction)
                 }
 
-                // Liquid Glass Capsule Tab Bar (Matches Main App Language!)
-                HStack(spacing: 4) {
-                    ForEach(SettingsSheetTab.allCases) { tab in
-                        let active = viewModel.activeSettingsTab == tab
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                viewModel.activeSettingsTab = tab
-                            }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 11.5, weight: .regular))
-                                Text(tab.rawValue)
-                                    .font(.system(size: 12, weight: active ? .semibold : .regular))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(active ? .white : theme.secondaryText)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6.5)
-                            .padding(.horizontal, 8)
-                            .background(
-                                Capsule().fill(active ? theme.signalMint : Color.clear)
-                            )
+                // Native macOS 26 Liquid Glass Segmented Tab Bar (Refractive Lens on Drag/Hold, Fallback on macOS 13–15)
+                if #available(macOS 26.0, *) {
+                    Picker("", selection: $viewModel.activeSettingsTab) {
+                        ForEach(SettingsSheetTab.allCases) { tab in
+                            Label(tab.rawValue, systemImage: tab.icon).tag(tab)
                         }
-                        .buttonStyle(.plain)
-                        .pointingHandCursor()
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .tint(theme.signalMint)
+                } else {
+                    HStack(spacing: 4) {
+                        ForEach(SettingsSheetTab.allCases) { tab in
+                            let active = viewModel.activeSettingsTab == tab
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    viewModel.activeSettingsTab = tab
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 11.5, weight: .regular))
+                                    Text(tab.rawValue)
+                                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                                        .lineLimit(1)
+                                }
+                                .foregroundColor(active ? .white : theme.secondaryText)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6.5)
+                                .padding(.horizontal, 8)
+                                .background(
+                                    Capsule().fill(active ? theme.signalMint : Color.clear)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                        }
+                    }
+                    .padding(4)
+                    .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
                 }
-                .padding(4)
-                .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)

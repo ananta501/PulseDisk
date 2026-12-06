@@ -716,65 +716,53 @@ struct DiskSpeedometerGauge: View {
     }
 }
 
-// MARK: - Liquid Glass Toggle Switch (macOS 26 Glass Pill Aesthetic)
+// MARK: - Native macOS 26 Liquid Glass Toggle (Automatic Native Fallback on macOS 13–15)
 
 struct LiquidGlassToggle: View {
     @Binding var isOn: Bool
     let theme: StudioTheme
 
     var body: some View {
-        Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
-                isOn.toggle()
-            }
-        } label: {
-            ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule()
-                    .fill(
-                        isOn
-                            ? LinearGradient(
-                                colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.56, blue: 0.14)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            : LinearGradient(
-                                colors: [
-                                    theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.09),
-                                    theme.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.06)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                Color.white.opacity(isOn ? 0.35 : (theme.isDark ? 0.16 : 0.65)),
-                                lineWidth: 1
-                            )
-                    )
-                    .frame(width: 40, height: 23)
-
-                // Specular Liquid Glass Thumb
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.white, Color(white: 0.94)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: 22, height: 18)
-                    .shadow(color: Color.black.opacity(0.18), radius: 2.5, y: 1)
-                    .padding(.horizontal, 2.5)
-            }
-        }
-        .buttonStyle(.plain)
-        .pointingHandCursor()
+        Toggle("", isOn: $isOn)
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.regular)
+            .tint(theme.signalMint)
     }
 }
 
-// MARK: - Liquid Glass Pill Action Button (Image 5 Toolbar Language)
+// MARK: - Native macOS 26 GlassEffectContainer Wrapper (Fallback on macOS 13–15)
+
+struct LiquidGlassToolbarGroup<Content: View>: View {
+    let isDark: Bool
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    init(isDark: Bool, spacing: CGFloat = 8, @ViewBuilder content: @escaping () -> Content) {
+        self.isDark = isDark
+        self.spacing = spacing
+        self.content = content
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                HStack(spacing: spacing) {
+                    content()
+                }
+            }
+        } else {
+            HStack(spacing: spacing) {
+                content()
+            }
+            .padding(5)
+            .liquidGlass(isDark: isDark, cornerRadius: 999)
+        }
+    }
+}
+
+// MARK: - Native macOS 26 Liquid Glass Pill Button (Automatic Fallback on macOS 13–15)
 
 struct LiquidGlassPillButton: View {
     let title: String
@@ -785,37 +773,52 @@ struct LiquidGlassPillButton: View {
 
     @StateObject private var hoverBox = HoverFlagBox()
 
-    var body: some View {
-        Button(action: action) {
-            pillLabel
-        }
-        .buttonStyle(.plain)
-        .onHover { hoverBox.isHovered = $0 }
-        .pointingHandCursor()
-    }
-
     @ViewBuilder
-    private var pillLabel: some View {
-        let base = HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .regular))
-            Text(title)
-                .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
-                .lineLimit(1)
-        }
-        .foregroundColor(isPrimary ? .white : theme.primaryText)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6.5)
-        .frame(maxWidth: .infinity)
-
+    var body: some View {
         if #available(macOS 26.0, *) {
             if isPrimary {
-                base.glassEffect(.regular.tint(theme.signalMint).interactive(), in: Capsule())
+                Button(action: action) {
+                    HStack(spacing: 6) {
+                        Image(systemName: icon)
+                            .font(.system(size: 12, weight: .regular))
+                        Text(title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(theme.signalMint)
+                .controlSize(.regular)
             } else {
-                base.glassEffect(.regular.interactive(), in: Capsule())
+                Button(action: action) {
+                    HStack(spacing: 6) {
+                        Image(systemName: icon)
+                            .font(.system(size: 12, weight: .regular))
+                        Text(title)
+                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.regular)
             }
         } else {
-            base
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .regular))
+                    Text(title)
+                        .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
+                        .lineLimit(1)
+                }
+                .foregroundColor(isPrimary ? .white : theme.primaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6.5)
+                .frame(maxWidth: .infinity)
                 .background(
                     Capsule().fill(
                         isPrimary
@@ -841,6 +844,10 @@ struct LiquidGlassPillButton: View {
                         lineWidth: 1
                     )
                 )
+            }
+            .buttonStyle(.plain)
+            .onHover { hoverBox.isHovered = $0 }
+            .pointingHandCursor()
         }
     }
 }

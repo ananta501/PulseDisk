@@ -17,8 +17,7 @@ public enum MacSystemTelemetryCollector {
     /// Collects strictly read-only hardware, APFS volume, kernel driver, swap, and per-process disk write telemetry.
     /// Never modifies, mounts, unmounts, repairs, self-tests, or writes to any disk.
     public static func collectAllReadOnly(
-        previousSnapshotsByIdentity: [String: DriveSnapshot] = [:],
-        includeReferenceProfiles: Bool = false
+        previousSnapshotsByIdentity: [String: DriveSnapshot] = [:]
     ) -> CollectedTelemetryBundle {
         let smartctlInstall = SmartctlReadOnlyPolicy.locateSmartctlInstallation()
         let smartctlPath = smartctlInstall?.executablePath
@@ -238,10 +237,6 @@ public enum MacSystemTelemetryCollector {
             snapshots.append(draft)
         }
 
-        if includeReferenceProfiles {
-            snapshots.append(contentsOf: makeVideoReferenceProfiles(runtime: runtime))
-        }
-
         return CollectedTelemetryBundle(drives: snapshots, topWriters: writers, runtime: runtime)
     }
 
@@ -290,83 +285,6 @@ public enum MacSystemTelemetryCollector {
         )
         DriveHealthEvaluator.evaluate(snapshot: &snap, previousSnapshot: nil, runtime: runtime)
         return snap
-    }
-
-    /// Built-in Created Tech Video Reference Profiles (`watch?v=r9MXWjpO7Ao`) for educational comparison.
-    public static func makeVideoReferenceProfiles(runtime: SystemRuntimeSummary? = nil) -> [DriveSnapshot] {
-        var m1Air = DriveSnapshot(
-            diskIdentity: "ref-createdtech-m1-air-256",
-            bsdName: "ref0",
-            volumeName: "M1 Air 8GB/256GB (Video Heavy Test)",
-            model: "APPLE SSD AP0256Q (Created Tech 1-Yr Benchmark)",
-            serialNumber: "CTECHM1AIR256",
-            firmware: "873.40.4",
-            interconnect: "Apple Fabric (NVMe)",
-            protocolKind: .nvme,
-            isInternal: true,
-            isReferenceProfile: true,
-            referenceDaysActive: 365.0,
-            source: .referenceSample,
-            completeness: .referenceProfile,
-            totalCapacityBytes: 256_000_000_000,
-            availableCapacityBytes: 84_000_000_000,
-            bootBytesRead: 1_420_000_000_000,
-            bootBytesWritten: 948_000_000_000,
-            smartOverallPassed: true,
-            criticalWarningBits: 0x00,
-            temperatureCelsius: 38,
-            availableSparePercent: 100,
-            availableSpareThresholdPercent: 99,
-            percentageUsed: 7,
-            totalBytesRead: 142_000_000_000_000,
-            totalBytesWritten: 105_000_000_000_000, // 105 TB in 1 year from video!
-            hostReadCommands: 2_840_120_000,
-            hostWriteCommands: 2_190_450_000,
-            powerOnHours: 3_650,
-            powerCycles: 312,
-            unsafeShutdowns: 4,
-            mediaAndIntegrityErrors: 0,
-            errorLogEntries: 0
-        )
-        DriveHealthEvaluator.evaluate(snapshot: &m1Air, previousSnapshot: nil, runtime: runtime)
-
-        var mbp4TB = DriveSnapshot(
-            diskIdentity: "ref-createdtech-mbp-4tb",
-            bsdName: "ref1",
-            volumeName: "MacBook Pro 4TB (Video Studio Mac)",
-            model: "APPLE SSD AP4096R (Created Tech Studio Mac)",
-            serialNumber: "CTECHMBP4096",
-            firmware: "532.100",
-            interconnect: "Apple Fabric (NVMe)",
-            protocolKind: .nvme,
-            isInternal: true,
-            isReferenceProfile: true,
-            referenceDaysActive: 60.0,
-            source: .referenceSample,
-            completeness: .referenceProfile,
-            totalCapacityBytes: 4_000_000_000_000,
-            availableCapacityBytes: 2_850_000_000_000,
-            bootBytesRead: 1_250_000_000_000,
-            bootBytesWritten: 948_000_000_000,
-            smartOverallPassed: true,
-            criticalWarningBits: 0x00,
-            temperatureCelsius: 34,
-            availableSparePercent: 100,
-            availableSpareThresholdPercent: 99,
-            percentageUsed: 0,
-            totalBytesRead: 8_250_000_000_000,   // 8.25 TB read from video!
-            totalBytesWritten: 4_340_000_000_000, // 4.34 TB written from video!
-            hostReadCommands: 198_400_000,
-            hostWriteCommands: 112_800_000,
-            powerOnHours: 480,
-            powerCycles: 42,
-            unsafeShutdowns: 1,
-            mediaAndIntegrityErrors: 0,
-            errorLogEntries: 0
-        )
-        DriveHealthEvaluator.evaluate(snapshot: &mbp4TB, previousSnapshot: nil, runtime: runtime)
-
-        return [m1Air, mbp4TB]
     }
 
     // MARK: - Private Read-Only Helpers

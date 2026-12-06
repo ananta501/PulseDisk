@@ -21,7 +21,7 @@ public struct LifespanProjection: Equatable, Sendable {
     public let effectiveBytesPerDay: Double
     public let effectiveBasisLabel: String
 
-    // Model A: Created Tech Video Formula (`100 / %Used * YearsActive`)
+    // Model A: SMART Rated-Wear Formula (`100 / %Used * YearsActive`)
     public let ratedTotalLifespanYears: Double?
     public let ratedRemainingYears: Double?
     public let estimatedRatedEndDate: Date?
@@ -31,7 +31,7 @@ public struct LifespanProjection: Equatable, Sendable {
     public let industryStandardTBWBytes: UInt64
     public let industryRemainingYears: Double
 
-    // Model C: Created Tech Video Real-World Torture-Test Endurance Horizon (~2 PB for 256 GB+)
+    // Model C: Extended Real-World Endurance Horizon (~2 PB+ for 256 GB+)
     public let enduranceCeilingTBWBytes: UInt64
     public let enduranceCeilingRemainingYears: Double
 
@@ -41,8 +41,7 @@ public struct LifespanProjection: Equatable, Sendable {
 }
 
 public enum LifespanProjector {
-    /// Computes all 3 Created Tech (`watch?v=r9MXWjpO7Ao`) SSD lifespan & daily write trajectory models
-    /// plus historical per-drive snapshot delta trend extrapolation.
+    /// Computes 3 SSD lifespan & daily write trajectory models plus historical per-drive snapshot delta trend extrapolation.
     public static func project(
         snapshot: DriveSnapshot,
         historyForDisk: [DriveSnapshot] = [],
@@ -54,7 +53,7 @@ public enum LifespanProjector {
         // 1. Determine Active Ownership / Usage Days
         let (activeDays, activeSource): (Double, String) = {
             if let refDays = snapshot.referenceDaysActive, refDays > 0 {
-                return (refDays, "Video 1-Yr Benchmark (\(Int(refDays))d)")
+                return (refDays, "Calibration Period (\(Int(refDays))d)")
             }
             if let customDays = userOwnedDaysOverride, customDays >= 1 {
                 return (customDays, "Configured Mac Age (\(Int(customDays))d)")
@@ -82,7 +81,7 @@ public enum LifespanProjector {
         }()
 
         // 4. Daily Write Rate — Method 3: Per-SSD Saved Snapshot Delta (`Δ Data Units Written / Δ Time`)
-        // Solves Created Tech's external-drive Activity Monitor caveat!
+        // Isolates writes on this physical SSD without external-drive mixing.
         let (trendBytesPerDay, trendHours): (Double?, Double?) = computeSnapshotDeltaRate(
             current: snapshot,
             history: historyForDisk
@@ -112,12 +111,12 @@ public enum LifespanProjector {
         let capTB = max(0.256, Double(capBytes) / 1_000_000_000_000.0)
         let industryTBWBytes = UInt64(max(150.0, capTB * 600.0) * 1_000_000_000_000.0)
 
-        // 6. Created Tech Video Torture-Test Endurance Ceiling (2 PB = 2,000 TB for 256 GB, scaling for larger drives)
+        // 6. Extended Real-World Flash Endurance Ceiling (2 PB = 2,000 TB for 256 GB, scaling for larger drives)
         let ceilingTBWBytes = UInt64(max(2_000.0, capTB * 4_000.0) * 1_000_000_000_000.0)
 
         let alreadyWritten = snapshot.totalBytesWritten ?? 0
 
-        // 7. Model A: Created Tech SMART `Percentage Used` Formula (`100 / %Used * YearsActive`)
+        // 7. Model A: SMART `Percentage Used` Formula (`100 / %Used * YearsActive`)
         var ratedTotalYears: Double? = nil
         var ratedRemainingYears: Double? = nil
         var ratedEndDate: Date? = nil
@@ -126,7 +125,7 @@ public enum LifespanProjector {
         if let pctUsed = snapshot.percentageUsed {
             if pctUsed > 0 {
                 let yearsActive = activeDays / 365.0
-                // Exact Created Tech formula when using lifetime pace, scaled dynamically if user adjusts daily write rate!
+                // Standard wear-ratio extrapolation when using lifetime pace, scaled dynamically if user adjusts daily write rate.
                 let baseTotalYears = (100.0 / Double(pctUsed)) * yearsActive
                 if let lifeBPD = lifetimeBytesPerDay, lifeBPD > 0 {
                     let impliedTBWDouble = Double(alreadyWritten) / (Double(pctUsed) / 100.0)

@@ -18,52 +18,35 @@ public enum AppThemeMode: String, CaseIterable, Codable, Identifiable {
     public var menuTitle: String {
         switch self {
         case .auto: return "Auto (System)"
-        case .light: return "Light Atelier"
-        case .dark: return "Dark Atelier"
-        }
-    }
-}
-
-public enum WorkspaceFocusMode: String, CaseIterable, Identifiable {
-    case monitor = "Monitor"
-    case simulator = "Simulator"
-
-    public var id: String { rawValue }
-
-    public var icon: String {
-        switch self {
-        case .monitor: return "waveform.path.ecg"
-        case .simulator: return "chart.line.uptrend.xyaxis"
+        case .light: return "Light"
+        case .dark: return "Dark"
         }
     }
 }
 
 public enum DashboardSection: String, CaseIterable, Identifiable {
-    case overview = "Overview"
-    case trajectory = "Trajectory"
-    case smartTable = "SMART"
-    case writersAndSwap = "Writers & Swap"
-    case trendsAndGuide = "Trends & Guide"
+    case healthAndLifespan = "Health & Lifespan"
+    case speedBenchmark = "Speed Benchmark"
+    case smartTelemetry = "S.M.A.R.T. Telemetry"
+    case processActivity = "Process & Swap"
 
     public var id: String { rawValue }
 
     public var icon: String {
         switch self {
-        case .overview: return "gauge.with.dots.needle.67percent"
-        case .trajectory: return "hourglass.bottomhalf.filled"
-        case .smartTable: return "list.bullet.rectangle.portrait"
-        case .writersAndSwap: return "memorychip"
-        case .trendsAndGuide: return "chart.xyaxis.line"
+        case .healthAndLifespan: return "heart.text.square.fill"
+        case .speedBenchmark: return "gauge.with.needle.fill"
+        case .smartTelemetry: return "list.bullet.rectangle.portrait.fill"
+        case .processActivity: return "memorychip.fill"
         }
     }
 
     public var shortcutDigit: String {
         switch self {
-        case .overview: return "1"
-        case .trajectory: return "2"
-        case .smartTable: return "3"
-        case .writersAndSwap: return "4"
-        case .trendsAndGuide: return "5"
+        case .healthAndLifespan: return "1"
+        case .speedBenchmark: return "2"
+        case .smartTelemetry: return "3"
+        case .processActivity: return "4"
         }
     }
 }
@@ -86,10 +69,10 @@ public enum SettingsSheetTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Stacked 2-line Stats-inspired Mac Top Bar widget styles (matching `SSD / 56%` + `NAND / 34°C` style!)
+/// Stacked 2-line Mac Top Bar widget styles (disabled by default until enabled in Settings).
 public enum MenuBarMetricStyle: String, CaseIterable, Codable, Identifiable {
-    case stackedSSDUsed = "SSD Used %"
     case stackedSSDHealth = "SSD Health %"
+    case stackedSSDUsed = "SSD Used %"
     case stackedLifeLeft = "Life Left %"
     case stackedNANDTemp = "NAND Temp °C"
     case stackedDailyPace = "Daily GB/d"
@@ -100,24 +83,16 @@ public enum MenuBarMetricStyle: String, CaseIterable, Codable, Identifiable {
 
     public init(from decoder: Decoder) throws {
         let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? Self.stackedSSDHealth.rawValue
-        // Migrate v1.0/v1.1 strings gracefully
-        switch raw {
-        case "Health %": self = .stackedSSDHealth
-        case "Life Left %": self = .stackedLifeLeft
-        case "Daily GB/d": self = .stackedDailyPace
-        case "Temp °C": self = .stackedNANDTemp
-        default: self = MenuBarMetricStyle(rawValue: raw) ?? .stackedSSDHealth
-        }
+        self = MenuBarMetricStyle(rawValue: raw) ?? .stackedSSDHealth
     }
 }
 
 public struct AppPreferences: Codable, Equatable {
     public var themeMode: AppThemeMode = .auto
-    /// Disabled by default per user design! User can enable anytime from Settings (`⌘,`) or Right Sheet.
+    /// Disabled by default! User enables explicitly from Settings (`⌘,`).
     public var enableTopBarWidget: Bool = false
     public var menuBarMetric: MenuBarMetricStyle = .stackedSSDHealth
     public var hideSerialNumbers: Bool = true
-    public var showVideoReferenceProfiles: Bool = true
     public var freeSpaceWarningPercent: Double = 15.0
     public var tempWarningCelsius: Int = 65
     public var useCustomOwnedDays: Bool = false
@@ -125,7 +100,7 @@ public struct AppPreferences: Codable, Equatable {
     public var useScenarioWriteOverride: Bool = false
     public var scenarioWriteGBPerDay: Double = 50.0
 
-    private static let defaultsKey = "com.local.pulsedisk.preferences.v2"
+    private static let defaultsKey = "com.local.pulsedisk.preferences.v3"
 
     public static func load() -> AppPreferences {
         guard let data = UserDefaults.standard.data(forKey: defaultsKey),

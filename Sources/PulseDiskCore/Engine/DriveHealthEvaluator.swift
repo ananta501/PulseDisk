@@ -1,10 +1,10 @@
 import Foundation
 
 public enum DriveHealthEvaluator {
-    /// Evaluates DriveDx-inspired 4-tier health status (`OK`, `Warning`, `Pre-Fail`, `Failed`),
+    /// Evaluates 4-tier health status (`OK`, `Warning`, `Pre-Fail`, `Failed`),
     /// 3 key metric gauges (`Overall Health %`, `SSD Lifetime Left %`, `Thermal & Space %`),
-    /// interactive plain-English S.M.A.R.T. indicators, and actionable diagnostic findings.
-    /// Strictly separates Drive Health from Telemetry Completeness!
+    /// plain-English S.M.A.R.T. indicators, and actionable diagnostic findings.
+    /// Strictly separates Drive Health from Telemetry Completeness.
     public static func evaluate(
         snapshot: inout DriveSnapshot,
         previousSnapshot: DriveSnapshot? = nil,
@@ -59,7 +59,7 @@ public enum DriveHealthEvaluator {
                     category: .preFailSafety,
                     isPreFailCritical: true,
                     plainExplanation: "Bitmask of immediate hardware emergencies reported by the NVMe controller (spare depletion, thermal critical, media read-only, or volatile memory failure).",
-                    videoTakeaway: "In smartctl output, 0x00 means zero critical controller faults.",
+                    technicalNote: "A value of 0x00 confirms zero critical controller alerts.",
                     recommendation: cw == 0 ? "Controller reports normal operating safety." : "Immediate full backup required."
                 )
             )
@@ -102,7 +102,7 @@ public enum DriveHealthEvaluator {
                         id: "ssd-wear-100-plus",
                         severity: .warning,
                         title: "Manufacturer Rated Endurance Reached (\(used)% Used)",
-                        detail: "As explained in the Created Tech guide, reaching 100%+ means rated design wear is consumed — NOT guaranteed failure (many SSDs run well past 100%), though failure probability rises over time.",
+                        detail: "Reaching 100%+ means the drive has passed its conservative rated flash-wear budget, not necessarily immediate failure — however, long-term retention risk increases past design limits.",
                         actionStep: "Keep verified daily backups and watch 'Available Spare' & 'Media Integrity Errors' closely."
                     )
                 )
@@ -127,7 +127,7 @@ public enum DriveHealthEvaluator {
                     isPreFailCritical: false,
                     deltaText: prevDelta,
                     plainExplanation: "Manufacturer estimate of NAND flash wear consumed based on actual erase/program cycles vs. design endurance. Can exceed 100%.",
-                    videoTakeaway: "Created Tech Highlight: \(used)% used does NOT mean \(used)% of disk space is full! And hitting 100% doesn't mean instant death — many 256 GB Mac SSDs survive 2 PB+ of writes.",
+                    technicalNote: "Important: \(used)% wear does NOT mean \(used)% of storage capacity is full. Modern NVMe SSDs frequently continue operating past 100% rated endurance when spare blocks remain healthy.",
                     recommendation: used < 80 ? "Healthy flash wear trajectory." : "Maintain regular backups and monitor Available Spare."
                 )
             )
@@ -187,7 +187,7 @@ public enum DriveHealthEvaluator {
                     category: .preFailSafety,
                     isPreFailCritical: true,
                     plainExplanation: "Percentage of factory-provisioned spare NAND flash blocks still healthy and ready to replace retiring cells.",
-                    videoTakeaway: "Apple Silicon SSDs commonly show 100% Available Spare with a 99% Available Spare Threshold when healthy.",
+                    technicalNote: "Apple Silicon SSD controllers normally report 100% Available Spare with a 99% threshold when healthy.",
                     recommendation: status == .ok ? "Full reserve block pool intact." : "Back up important data immediately."
                 )
             )
@@ -207,7 +207,7 @@ public enum DriveHealthEvaluator {
                         id: "media-integrity-errors",
                         severity: .preFail,
                         title: "\(mediaErr) Uncorrectable Media / Integrity Error(s) Detected",
-                        detail: "The SSD controller encountered unrecoverable ECC/CRC flash read errors. DriveDx classifies non-zero media errors as a strong Pre-Fail indicator.",
+                        detail: "The SSD controller encountered unrecoverable ECC/CRC flash read errors — a strong early Pre-Fail warning indicator.",
                         actionStep: "Back up critical files right away and monitor whether this counter increments."
                     )
                 )
@@ -273,7 +273,7 @@ public enum DriveHealthEvaluator {
                     isPreFailCritical: false,
                     deltaText: delta,
                     plainExplanation: "Total cumulative host bytes written to the SSD over its entire lifespan. NAND flash wears slightly on program/erase cycles.",
-                    videoTakeaway: "Created Tech Example: 4.34 TB on a new 4 TB Pro vs. 105 TB in 1 year on an 8 GB M1 Air under heavy Rosetta & swap load.",
+                    technicalNote: "Higher total writes on compact Macs are often driven by unified memory swap, video exports, or build caches.",
                     recommendation: "Divide by active days in the Trajectory tab to track your personal GB/day write rate."
                 )
             )
@@ -291,7 +291,7 @@ public enum DriveHealthEvaluator {
                     category: .workloadTraffic,
                     isPreFailCritical: false,
                     plainExplanation: "Total cumulative host bytes read from the SSD over its lifespan. Reading data causes virtually zero NAND flash wear.",
-                    videoTakeaway: "High read totals are completely harmless to SSD lifespan."
+                    technicalNote: "High cumulative read volume is completely harmless to SSD flash longevity."
                 )
             )
         }
@@ -307,12 +307,12 @@ public enum DriveHealthEvaluator {
                     status: .ok,
                     category: .workloadTraffic,
                     isPreFailCritical: false,
-                    plainExplanation: "Bytes written and read since your Mac was last restarted, enabling Created Tech's live current-session GB/day calculation."
+                    plainExplanation: "Bytes written and read since your Mac was last restarted, enabling real-time current-session GB/day pace tracking."
                 )
             )
         }
 
-        // 6. SATA Reallocated Sectors & Cable CRC Errors (DriveDx Case Studies!)
+        // 6. SATA Reallocated Sectors & Cable CRC Errors
         if let realloc = snapshot.reallocatedSectors {
             let status: HealthTier = realloc == 0 ? .ok : (realloc < 8 ? .preFail : .failed)
             if realloc > 0 {
@@ -351,7 +351,7 @@ public enum DriveHealthEvaluator {
                     id: "udma-crc-cable",
                     severity: .warning,
                     title: "Interface Cable / Enclosure CRC Errors (\(crc))",
-                    detail: "DriveDx Case Study insight: UDMA CRC errors indicate a flaky SATA/USB cable or dock connection rather than worn NAND flash.",
+                    detail: "UDMA CRC errors indicate a flaky SATA/USB cable, dock, or enclosure connection rather than worn NAND flash.",
                     actionStep: "Inspect or replace the USB-C / Thunderbolt / SATA cable if freezes occur."
                 )
             )
@@ -466,7 +466,7 @@ public enum DriveHealthEvaluator {
             )
         }
 
-        // 8. DriveDx Free-Space Monitoring & Write Amplification Guard
+        // 8. Free-Space Monitoring & Write Amplification Guard
         let freePct = snapshot.freeSpacePercent
         if snapshot.totalCapacityBytes > 0 && freePct < freeSpaceWarningPercent {
             let lowSeverity: HealthTier = freePct < 7.0 ? .preFail : .warning
@@ -483,14 +483,14 @@ public enum DriveHealthEvaluator {
             )
         }
 
-        // 9. Swap Memory Pressure Insight (Created Tech Video M1 8GB RAM Insight)
+        // 9. Swap Memory Pressure Insight
         if snapshot.isInternal, !snapshot.isReferenceProfile, let rt = runtime, rt.swapUsedBytes > 2_000_000_000 {
             findings.append(
                 DiagnosticFinding(
                     id: "swap-memory-active",
                     severity: .ok,
                     title: "Active macOS Swap Memory Detected (\(StorageFormatter.bytes(rt.swapUsedBytes)) in Swap)",
-                    detail: "Created Tech Video Insight: Heavy unified memory pressure or non-native apps spill RAM into SSD swap files, increasing daily GB written.",
+                    detail: "Sustained unified memory pressure spills RAM pages into SSD swap files, increasing daily GB written.",
                     actionStep: "Close idle browser tabs or memory-heavy background apps if you want to lower daily SSD write volume."
                 )
             )

@@ -2,6 +2,16 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-06
+
+### Changed & Added
+- **2-Pane Precision Instrument Deck Redesign**: Replaced the legacy 3-column layout with a clean, purpose-built macOS SSD utility layout (230pt hardware & workspace sidebar + full-width single-focus instrument deck + inline-expandable S.M.A.R.T. explanations).
+- **Blackmagic-Style Disk Read & Write Speed Benchmark (`⌘2`)**: Added user-initiated uncached (`F_NOCACHE`) Sequential Read/Write and 4K Random I/O benchmarking with dual sweeping speedometer arcs, selectable stress sizes (`256 MB` / `1 GB` / `4 GB`), transparent TBW wear impact preview, workload readiness checks, live thermal tracking, and guaranteed atomic temp-file cleanup.
+- **Fixed Mac Top Bar Popover & Tab Decoupling**: Switched the Top Bar popover to in-place `Health | Lifespan | Speed` tabs (preventing unexpected dismissal), dispatched window opening cleanly after popover dismissal, and pinned the top-bar status readout strictly to live primary internal SSD hardware.
+- **New Anodized Tachometer macOS App Icon**: Replaced the app icon with a space-black Apple Silicon tachometer squircle featuring an emerald-to-cyan speed arc and `NVMe` badge.
+- **100% First-Party Professional Copy**: Removed all external video/YouTube and third-party brand references across code, UI, and documentation.
+- **Automated `50 / 100` Rollover Versioning**: Added `VERSION` and `scripts/bump_version.sh` (`PATCH 0..50` → `MINOR 0..100` → `MAJOR +1`).
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

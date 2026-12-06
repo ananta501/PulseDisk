@@ -2,6 +2,13 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.5] - 2026-12-06
+
+### Changed & Added
+- **Machined Metallic-Bezel Speedometers & `"Will It Work?"` Codec Matrix**: Upgraded the Speed Test (`⌘2`) deck with metallic-bezel **WRITE** and **READ** speedometers featuring silver scale arcs, top-right redline ticks, cyan pointer needles, recessed `MB/s` digital boxes, and a centered circular **SPEED TEST / START** button, paired with the full 14-format **`Will It Work?`** checkmark matrix (`RAW 5:1`, `ProRes 422 HQ`, `H.265`) and multi-run Test Results Table.
+- **Contextual `"How Fast?"` Right Panel**: When on the Speed Test tab, the docked Right Frosted Atelier panel automatically displays **`How Fast?`** max FPS estimates (`WRITE` / `READ`) across `RAW (5:1)`, `ProRes 422 HQ`, and `H.265` (`NTSC/PAL` through `6480 12K`) alongside 4K Random & NAND thermal vitals.
+- **Removed All User-Facing Serial Number UI**: Removed hardware serial number displays and serial redaction toggles across the Drive Inspector, 2x Retina Health Card PNG, and Settings sheet.
+
 ## [1.2.4] - 2026-12-06
 
 ### Changed & Added

@@ -62,7 +62,12 @@ struct PulseDiskMainView: View {
                     .frame(width: 1)
 
                 // ZONE 3: Docked Right Frosted Atelier Inspector
-                dockedRightInspector(theme: theme)
+                // On Speed Test tab -> Shows "How Fast?" FPS Matrix + 4K & Thermal Summary!
+                if viewModel.activeSection == .speedTest {
+                    dockedHowFastInspector(theme: theme)
+                } else {
+                    dockedRightInspector(theme: theme)
+                }
             }
             .ignoresSafeArea(.container, edges: .top)
 
@@ -285,7 +290,6 @@ struct PulseDiskMainView: View {
                             inspectorRow("Device Node", value: drive.bsdName, theme: theme)
                             inspectorRow("Interconnect", value: drive.interconnect, theme: theme)
                             inspectorRow("Firmware", value: drive.firmware.isEmpty ? "Apple NVMe" : drive.firmware, theme: theme)
-                            inspectorRow("Serial", value: drive.redactedSerial(hideSerial: viewModel.preferences.hideSerialNumbers), theme: theme)
                             inspectorRow("Collector", value: drive.source.badgeTitle, theme: theme)
                         }
                         .padding(12)
@@ -294,7 +298,7 @@ struct PulseDiskMainView: View {
                 }
 
                 // Live Telemetry Vitals
-                if let drive {
+                if viewModel.selectedDrive != nil {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("LIVE VITALS")
                             .font(.system(size: 10, weight: .bold))
@@ -386,6 +390,149 @@ struct PulseDiskMainView: View {
                 theme.leftRailTint
             }
         )
+    }
+
+    // MARK: - ZONE 3 (Speed Test Mode): Docked Right "How Fast?" Panel
+
+    private struct CodecFrameSizeSpec {
+        let label: String
+        let mbPerFrame: Double? // nil means N/A ("—")
+    }
+
+    private func dockedHowFastInspector(theme: StudioTheme) -> some View {
+        let res = viewModel.lastBenchmarkResult
+        let writeMBs = viewModel.isBenchmarkRunning ? viewModel.liveWriteMBps : (res?.sequentialWriteMBps ?? 0)
+        let readMBs = viewModel.isBenchmarkRunning ? viewModel.liveReadMBps : (res?.sequentialReadMBps ?? 0)
+        let r4kWrite = viewModel.isBenchmarkRunning ? viewModel.liveRandom4KWriteMBps : (res?.random4KWriteMBps ?? 0)
+        let r4kRead = viewModel.isBenchmarkRunning ? viewModel.liveRandom4KReadMBps : (res?.random4KReadMBps ?? 0)
+
+        let rawSpecs: [CodecFrameSizeSpec] = [
+            CodecFrameSizeSpec(label: "NTSC/PAL", mbPerFrame: nil),
+            CodecFrameSizeSpec(label: "1080 HD", mbPerFrame: 0.39),
+            CodecFrameSizeSpec(label: "2160 4K", mbPerFrame: 4.00),
+            CodecFrameSizeSpec(label: "4320 8K", mbPerFrame: 6.40),
+            CodecFrameSizeSpec(label: "6480 12K", mbPerFrame: 14.30)
+        ]
+
+        let proResSpecs: [CodecFrameSizeSpec] = [
+            CodecFrameSizeSpec(label: "NTSC/PAL", mbPerFrame: 0.25),
+            CodecFrameSizeSpec(label: "1080 HD", mbPerFrame: 0.88),
+            CodecFrameSizeSpec(label: "2160 4K", mbPerFrame: 3.51),
+            CodecFrameSizeSpec(label: "4320 8K", mbPerFrame: 14.95),
+            CodecFrameSizeSpec(label: "6480 12K", mbPerFrame: 33.10)
+        ]
+
+        let h265Specs: [CodecFrameSizeSpec] = [
+            CodecFrameSizeSpec(label: "NTSC/PAL", mbPerFrame: 0.032),
+            CodecFrameSizeSpec(label: "1080 HD", mbPerFrame: 0.088),
+            CodecFrameSizeSpec(label: "2160 4K", mbPerFrame: 0.283),
+            CodecFrameSizeSpec(label: "4320 8K", mbPerFrame: 1.005),
+            CodecFrameSizeSpec(label: "6480 12K", mbPerFrame: nil)
+        ]
+
+        return ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                Spacer().frame(height: 18)
+
+                HStack {
+                    Text("How Fast?")
+                        .font(.system(size: 14.5, weight: .bold))
+                        .foregroundColor(theme.primaryText)
+                    Spacer()
+                    Text("MAX FPS")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(theme.sectionHeaderText)
+                }
+
+                howFastCodecBlock(title: "RAW (5:1)", specs: rawSpecs, writeMBs: writeMBs, readMBs: readMBs, theme: theme)
+                howFastCodecBlock(title: "ProRes 422 HQ", specs: proResSpecs, writeMBs: writeMBs, readMBs: readMBs, theme: theme)
+                howFastCodecBlock(title: "H.265", specs: h265Specs, writeMBs: writeMBs, readMBs: readMBs, theme: theme)
+
+                // Compact 4K Random & Thermal Vitals
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("4K RANDOM & THERMAL")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(0.5)
+                        .foregroundColor(theme.sectionHeaderText)
+
+                    VStack(spacing: 6) {
+                        inspectorRow("4K Random Write", value: r4kWrite > 0 ? String(format: "%.1f MB/s", r4kWrite) : "—", valueColor: theme.signalMint, theme: theme)
+                        inspectorRow("4K Random Read", value: r4kRead > 0 ? String(format: "%.1f MB/s", r4kRead) : "—", valueColor: theme.systemBlueAccent, theme: theme)
+                        if let res, let t0 = res.startTempCelsius, let t1 = res.endTempCelsius {
+                            inspectorRow("NAND Temp", value: "\(t0)°C → \(t1)°C", theme: theme)
+                        }
+                        inspectorRow("Target", value: viewModel.benchmarkTargetDisplayName, theme: theme)
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 18)
+        }
+        .frame(width: 266)
+        .background(
+            ZStack {
+                VisualEffectSurface(material: .sidebar, blendingMode: .behindWindow)
+                theme.leftRailTint
+            }
+        )
+    }
+
+    private func howFastCodecBlock(
+        title: String,
+        specs: [CodecFrameSizeSpec],
+        writeMBs: Double,
+        readMBs: Double,
+        theme: StudioTheme
+    ) -> some View {
+        let fpsGreen = Color(red: 0.16, green: 0.84, blue: 0.34)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                Spacer()
+                Text("WRITE")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(theme.sectionHeaderText)
+                    .frame(width: 54, alignment: .trailing)
+                Text("READ")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(theme.sectionHeaderText)
+                    .frame(width: 54, alignment: .trailing)
+            }
+
+            VStack(spacing: 4) {
+                ForEach(Array(specs.enumerated()), id: \.offset) { _, spec in
+                    let wFps: String = {
+                        guard let mb = spec.mbPerFrame, writeMBs > 0 else { return "—" }
+                        return "\(max(1, Int((writeMBs / mb).rounded())))"
+                    }()
+                    let rFps: String = {
+                        guard let mb = spec.mbPerFrame, readMBs > 0 else { return "—" }
+                        return "\(max(1, Int((readMBs / mb).rounded())))"
+                    }()
+
+                    HStack(spacing: 4) {
+                        Text(spec.label)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(theme.secondaryText)
+                        Spacer()
+                        Text(wFps)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(wFps == "—" ? theme.secondaryText.opacity(0.6) : fpsGreen)
+                            .frame(width: 54, alignment: .trailing)
+                        Text(rFps)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(rFps == "—" ? theme.secondaryText.opacity(0.6) : fpsGreen)
+                            .frame(width: 54, alignment: .trailing)
+                    }
+                }
+            }
+            .padding(9)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
+        }
     }
 
     private func inspectorRow(_ label: String, value: String, valueColor: Color? = nil, theme: StudioTheme) -> some View {
@@ -723,7 +870,7 @@ struct PulseDiskMainView: View {
                 HStack(alignment: .center, spacing: 14) {
                     // Left Speedometer: WRITE
                     DiskSpeedometerGauge(
-                        title: "WRITE SPEED",
+                        title: "WRITE",
                         valueMBps: writeMBs,
                         maxScaleMBps: maxDialScale,
                         random4KMBps: r4kWrite,
@@ -732,8 +879,25 @@ struct PulseDiskMainView: View {
                         theme: theme
                     )
 
-                    // Center Stand-Out Blackmagic Circular START / STOP Button
+                    // Center Recessed Metallic Circular SPEED TEST START / STOP Button
                     VStack(spacing: 10) {
+                        Button {
+                            viewModel.chooseBenchmarkFolder()
+                        } label: {
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Color.white.opacity(0.78))
+                                .frame(width: 28, height: 28)
+                                .background(
+                                    Circle()
+                                        .fill(Color(red: 0.18, green: 0.19, blue: 0.22))
+                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
+                        .help("Choose Target Folder for Speed Test")
+
                         Button {
                             if viewModel.isBenchmarkRunning {
                                 viewModel.stopSpeedBenchmark()
@@ -742,67 +906,82 @@ struct PulseDiskMainView: View {
                             }
                         } label: {
                             ZStack {
+                                // Metallic outer ring
                                 Circle()
                                     .fill(
                                         LinearGradient(
-                                            colors: viewModel.isBenchmarkRunning
-                                                ? [Color(red: 0.94, green: 0.25, blue: 0.30), Color(red: 0.74, green: 0.14, blue: 0.22)]
-                                                : [Color(red: 0.04, green: 0.60, blue: 0.45), Color(red: 0.12, green: 0.82, blue: 0.58)],
+                                            colors: [
+                                                Color(red: 0.56, green: 0.58, blue: 0.62),
+                                                Color(red: 0.22, green: 0.23, blue: 0.26),
+                                                Color(red: 0.44, green: 0.46, blue: 0.50)
+                                            ],
                                             startPoint: .topLeading,
                                             endPoint: .bottomTrailing
                                         )
                                     )
-                                    .frame(width: 96, height: 96)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(Color.white.opacity(0.45), lineWidth: 2)
-                                    )
+                                    .frame(width: 104, height: 104)
                                     .shadow(
-                                        color: (viewModel.isBenchmarkRunning ? theme.brandAccent : theme.signalMint).opacity(0.48),
-                                        radius: 16,
-                                        y: 5
+                                        color: (viewModel.isBenchmarkRunning ? theme.brandAccent : Color.black).opacity(0.42),
+                                        radius: 12,
+                                        y: 4
                                     )
 
-                                VStack(spacing: 3) {
+                                // Inner glossy dark / active red button core
+                                Circle()
+                                    .fill(
+                                        RadialGradient(
+                                            colors: viewModel.isBenchmarkRunning
+                                                ? [Color(red: 0.90, green: 0.22, blue: 0.26), Color(red: 0.52, green: 0.10, blue: 0.14)]
+                                                : [Color(red: 0.22, green: 0.24, blue: 0.27), Color(red: 0.06, green: 0.065, blue: 0.08)],
+                                            center: .top,
+                                            startRadius: 6,
+                                            endRadius: 56
+                                        )
+                                    )
+                                    .frame(width: 92, height: 92)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                viewModel.isBenchmarkRunning ? theme.brandAccent : Color(red: 0.04, green: 0.74, blue: 1.00).opacity(0.55),
+                                                lineWidth: 1.5
+                                            )
+                                    )
+
+                                VStack(spacing: 2) {
                                     if viewModel.isBenchmarkRunning {
                                         ProgressView()
-                                            .controlSize(.small)
+                                            .controlSize(.mini)
                                             .tint(.white)
+                                        Text("STOP")
+                                            .font(.system(size: 14, weight: .heavy))
+                                            .tracking(1.0)
+                                            .foregroundColor(.white)
                                     } else {
-                                        Image(systemName: "play.fill")
-                                            .font(.system(size: 18, weight: .bold))
+                                        Text("SPEED TEST")
+                                            .font(.system(size: 8.5, weight: .bold))
+                                            .tracking(0.8)
+                                            .foregroundColor(Color.white.opacity(0.75))
+                                        Text("START")
+                                            .font(.system(size: 15, weight: .heavy))
+                                            .tracking(1.0)
                                             .foregroundColor(.white)
                                     }
-                                    Text(viewModel.isBenchmarkRunning ? "STOP" : "START")
-                                        .font(.system(size: 12.5, weight: .heavy))
-                                        .tracking(0.8)
-                                        .foregroundColor(.white)
                                 }
                             }
                         }
                         .buttonStyle(.plain)
                         .pointingHandCursor()
 
-                        VStack(spacing: 2) {
-                            Text(viewModel.isBenchmarkRunning ? viewModel.benchmarkPhase.rawValue : "F_NOCACHE")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(viewModel.isBenchmarkRunning ? theme.signalMint : theme.secondaryText)
-                            if viewModel.isBenchmarkRunning {
-                                Text("\(Int(viewModel.benchmarkProgress * 100))%")
-                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                    .foregroundColor(theme.primaryText)
-                            } else if let res, let t0 = res.startTempCelsius, let t1 = res.endTempCelsius {
-                                Text("\(t0)°C → \(t1)°C")
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(theme.secondaryText)
-                            }
-                        }
+                        Text(viewModel.isBenchmarkRunning ? "\(viewModel.benchmarkPhase.rawValue) · \(Int(viewModel.benchmarkProgress * 100))%" : "F_NOCACHE")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(viewModel.isBenchmarkRunning ? theme.signalMint : theme.secondaryText)
+                            .lineLimit(1)
                     }
-                    .frame(width: 112)
+                    .frame(width: 118)
 
                     // Right Speedometer: READ
                     DiskSpeedometerGauge(
-                        title: "READ SPEED",
+                        title: "READ",
                         valueMBps: readMBs,
                         maxScaleMBps: maxDialScale,
                         random4KMBps: r4kRead,
@@ -919,45 +1098,8 @@ struct PulseDiskMainView: View {
             .padding(16)
             .liquidGlassCard(isDark: theme.isDark, cornerRadius: 15)
 
-            // 2×2 PRO WORKLOAD READINESS ("Will It Work?")
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Workload Readiness")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(theme.primaryText)
-
-                let previewResult = res ?? DiskSpeedBenchmarkResult(
-                    targetVolumeName: viewModel.benchmarkTargetDisplayName,
-                    stressSizeMB: viewModel.benchmarkStressSize.rawValue,
-                    sequentialWriteMBps: 0,
-                    sequentialReadMBps: 0,
-                    random4KWriteMBps: 0,
-                    random4KReadMBps: 0
-                )
-                let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-                LazyVGrid(columns: cols, spacing: 10) {
-                    ForEach(previewResult.workloadReadiness) { item in
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: res == nil ? "circle.dashed" : (item.passed ? "checkmark.circle.fill" : "xmark.circle.fill"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(res == nil ? theme.secondaryText : (item.passed ? theme.signalMint : theme.amberWarn))
-                                .padding(.top, 1)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(theme.primaryText)
-                                Text(item.requirement)
-                                    .font(.system(size: 10))
-                                    .foregroundColor(theme.secondaryText)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
-                    }
-                }
-            }
-            .padding(16)
-            .liquidGlassCard(isDark: theme.isDark, cornerRadius: 15)
+            // "Will It Work?" CODEC & FORMAT CHECKMARK MATRIX (Reference Layout)
+            willItWorkMatrixCard(writeMBs: writeMBs, readMBs: readMBs, hasResult: res != nil || viewModel.isBenchmarkRunning, theme: theme)
 
             // MULTI-RUN TEST RESULTS TABLE
             VStack(alignment: .leading, spacing: 10) {
@@ -1048,6 +1190,140 @@ struct PulseDiskMainView: View {
             }
             .padding(16)
             .liquidGlassCard(isDark: theme.isDark, cornerRadius: 15)
+        }
+    }
+
+    private struct VideoFormatRequirement {
+        let format: String
+        let rawMBps: Double?
+        let proResMBps: Double?
+        let h265MBps: Double?
+    }
+
+    private func willItWorkMatrixCard(writeMBs: Double, readMBs: Double, hasResult: Bool, theme: StudioTheme) -> some View {
+        let rows: [VideoFormatRequirement] = [
+            VideoFormatRequirement(format: "NTSC/PAL",   rawMBps: nil,  proResMBps: 7.5,   h265MBps: 1.0),
+            VideoFormatRequirement(format: "720p60",     rawMBps: nil,  proResMBps: 14.0,  h265MBps: 2.5),
+            VideoFormatRequirement(format: "1080i60",    rawMBps: nil,  proResMBps: 27.5,  h265MBps: 4.5),
+            VideoFormatRequirement(format: "1080p25",    rawMBps: 20.0, proResMBps: 23.0,  h265MBps: 3.0),
+            VideoFormatRequirement(format: "1080p60",    rawMBps: 48.0, proResMBps: 55.0,  h265MBps: 6.5),
+            VideoFormatRequirement(format: "2K DCI 24",  rawMBps: 25.0, proResMBps: 26.0,  h265MBps: 4.0),
+            VideoFormatRequirement(format: "2160p25",    rawMBps: 100,  proResMBps: 88.0,  h265MBps: 8.0),
+            VideoFormatRequirement(format: "2160p60",    rawMBps: 240,  proResMBps: 212.0, h265MBps: 18.0),
+            VideoFormatRequirement(format: "4320p25",    rawMBps: 160,  proResMBps: 374.0, h265MBps: 26.0),
+            VideoFormatRequirement(format: "4320p60",    rawMBps: 384,  proResMBps: 896.0, h265MBps: 62.0),
+            VideoFormatRequirement(format: "8K DCI 24",  rawMBps: 155,  proResMBps: 360.0, h265MBps: 25.0),
+            VideoFormatRequirement(format: "8K DCI 60",  rawMBps: 388,  proResMBps: 900.0, h265MBps: 64.0),
+            VideoFormatRequirement(format: "12K DCI 24", rawMBps: 345,  proResMBps: 795.0, h265MBps: nil),
+            VideoFormatRequirement(format: "12K DCI 60", rawMBps: 860,  proResMBps: 1985.0, h265MBps: nil)
+        ]
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Will It Work?")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                Spacer()
+                Text("See \"How Fast?\" max FPS in the Right Panel →")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundColor(theme.secondaryText)
+            }
+
+            // Codec Group Headers
+            HStack(spacing: 4) {
+                Text("")
+                    .frame(width: 82, alignment: .leading)
+                Text("RAW (5:1)")
+                    .frame(maxWidth: .infinity)
+                Text("ProRes 422 HQ")
+                    .frame(maxWidth: .infinity)
+                Text("H.265")
+                    .frame(maxWidth: .infinity)
+            }
+            .font(.system(size: 11, weight: .bold))
+            .foregroundColor(theme.primaryText)
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
+
+            // Sub-Headers (FORMAT | WRITE READ | WRITE READ | WRITE READ)
+            HStack(spacing: 4) {
+                Text("FORMAT")
+                    .frame(width: 82, alignment: .leading)
+                Group {
+                    Text("WRITE").frame(maxWidth: .infinity)
+                    Text("READ").frame(maxWidth: .infinity)
+                }
+                Group {
+                    Text("WRITE").frame(maxWidth: .infinity)
+                    Text("READ").frame(maxWidth: .infinity)
+                }
+                Group {
+                    Text("WRITE").frame(maxWidth: .infinity)
+                    Text("READ").frame(maxWidth: .infinity)
+                }
+            }
+            .font(.system(size: 9, weight: .bold, design: .monospaced))
+            .foregroundColor(theme.sectionHeaderText)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 2)
+
+            // 14 Format Rows with Crisp Alternating Bands & Green Checkmarks
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { idx, row in
+                    HStack(spacing: 4) {
+                        Text(row.format)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundColor(theme.primaryText.opacity(0.88))
+                            .frame(width: 82, alignment: .leading)
+
+                        codecCheckCell(req: row.rawMBps, measured: writeMBs, hasResult: hasResult, theme: theme)
+                        codecCheckCell(req: row.rawMBps, measured: readMBs, hasResult: hasResult, theme: theme)
+                        codecCheckCell(req: row.proResMBps, measured: writeMBs, hasResult: hasResult, theme: theme)
+                        codecCheckCell(req: row.proResMBps, measured: readMBs, hasResult: hasResult, theme: theme)
+                        codecCheckCell(req: row.h265MBps, measured: writeMBs, hasResult: hasResult, theme: theme)
+                        codecCheckCell(req: row.h265MBps, measured: readMBs, hasResult: hasResult, theme: theme)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        idx % 2 == 0
+                            ? (theme.isDark ? Color.white.opacity(0.035) : Color.black.opacity(0.03))
+                            : Color.clear
+                    )
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(theme.hairline, lineWidth: 1))
+        }
+        .padding(16)
+        .liquidGlassCard(isDark: theme.isDark, cornerRadius: 15)
+    }
+
+    @ViewBuilder
+    private func codecCheckCell(req: Double?, measured: Double, hasResult: Bool, theme: StudioTheme) -> some View {
+        let checkGreen = Color(red: 0.16, green: 0.84, blue: 0.34)
+        if let req {
+            if !hasResult || measured <= 0 {
+                Text("—")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(theme.secondaryText.opacity(0.45))
+                    .frame(maxWidth: .infinity)
+            } else if measured >= req {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10.5, weight: .heavy))
+                    .foregroundColor(checkGreen)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(theme.brandAccent.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+            }
+        } else {
+            Text("—")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(theme.secondaryText.opacity(0.45))
+                .frame(maxWidth: .infinity)
         }
     }
 

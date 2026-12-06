@@ -397,7 +397,7 @@ final class PulseDiskViewModel: ObservableObject {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([image])
-        presentToast("Copied 2x Retina SSD Health Card (serial redacted)")
+        presentToast("Copied 2x Retina SSD Health Card PNG")
     }
 
     func saveHealthCardPNGToDisk() {

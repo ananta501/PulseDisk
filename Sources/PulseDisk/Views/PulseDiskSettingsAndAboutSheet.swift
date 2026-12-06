@@ -126,8 +126,6 @@ struct PulseDiskSettingsAndAboutSheet: View {
                         }
                     }
 
-                    Toggle("Redact hardware serial numbers (`••••••••XXXX`) on screen, PNG cards & reports", isOn: $viewModel.preferences.hideSerialNumbers)
-
                     Divider()
 
                     HStack {

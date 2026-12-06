@@ -63,17 +63,17 @@ func renderIconPNG(px: Int) -> Data {
     let radius = rect.width * 0.225
     let squircle = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-    // Bold Vibrant Emerald-Teal -> Bright Mint Squircle (Reference Image Style)
+    // Bold Vibrant Vermilion-Orange -> Tangerine-Amber Squircle (Reference Image 1 Gradation)
     ctx.saveGState()
     ctx.addPath(squircle)
     ctx.clip()
 
     let bgColors = [
-        NSColor(srgbRed: 0.04, green: 0.56, blue: 0.44, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.07, green: 0.72, blue: 0.55, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.18, green: 0.84, blue: 0.62, alpha: 1.0).cgColor
+        NSColor(srgbRed: 0.90, green: 0.25, blue: 0.11, alpha: 1.0).cgColor,
+        NSColor(srgbRed: 0.95, green: 0.42, blue: 0.12, alpha: 1.0).cgColor,
+        NSColor(srgbRed: 0.97, green: 0.58, blue: 0.14, alpha: 1.0).cgColor
     ] as CFArray
-    var bgLocs: [CGFloat] = [0.0, 0.52, 1.0]
+    var bgLocs: [CGFloat] = [0.0, 0.48, 1.0]
     let bgGrad = CGGradient(colorsSpace: cs, colors: bgColors, locations: &bgLocs)!
     ctx.drawLinearGradient(
         bgGrad,
@@ -82,29 +82,30 @@ func renderIconPNG(px: Int) -> Data {
         options: []
     )
 
-    // Crisp 45-degree diagonal long-shadow cast down-left from the centered 3-NAND stack (matching reference icon!)
-    let chipSize = rect.width * 0.46
+    // Crisp 45-degree diagonal long-shadow cast down-left from the 2-Stack NAND IC (matching Image 1!)
+    let chipW = rect.width * 0.48
+    let chipH = rect.height * 0.42
     let centerX = s * 0.5
     let centerY = s * 0.5
-    let stepY = rect.height * 0.072
+    let stepY = rect.height * 0.068
 
     let topChipRect = CGRect(
-        x: centerX - chipSize * 0.5,
-        y: centerY - chipSize * 0.5 + stepY,
-        width: chipSize,
-        height: chipSize
+        x: centerX - chipW * 0.5,
+        y: centerY - chipH * 0.5 + stepY * 0.65,
+        width: chipW,
+        height: chipH
     )
     let botChipRect = CGRect(
-        x: centerX - chipSize * 0.5,
-        y: centerY - chipSize * 0.5 - stepY,
-        width: chipSize,
-        height: chipSize
+        x: centerX - chipW * 0.5,
+        y: centerY - chipH * 0.5 - stepY * 0.75,
+        width: chipW,
+        height: chipH
     )
 
     let shadowPath = CGMutablePath()
-    shadowPath.move(to: CGPoint(x: topChipRect.minX + chipSize * 0.12, y: topChipRect.maxY - chipSize * 0.08))
-    shadowPath.addLine(to: CGPoint(x: topChipRect.maxX - chipSize * 0.08, y: topChipRect.maxY - chipSize * 0.12))
-    shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - chipSize * 0.08, y: botChipRect.minY + chipSize * 0.12))
+    shadowPath.move(to: CGPoint(x: topChipRect.minX + chipW * 0.06, y: topChipRect.maxY - chipH * 0.06))
+    shadowPath.addLine(to: CGPoint(x: topChipRect.maxX - chipW * 0.06, y: topChipRect.maxY - chipH * 0.08))
+    shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - chipW * 0.06, y: botChipRect.minY + chipH * 0.08))
     shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - rect.width * 0.85, y: botChipRect.minY - rect.height * 0.85))
     shadowPath.addLine(to: CGPoint(x: topChipRect.minX - rect.width * 0.85, y: topChipRect.maxY - rect.height * 0.85))
     shadowPath.closeSubpath()
@@ -112,8 +113,8 @@ func renderIconPNG(px: Int) -> Data {
     ctx.saveGState()
     ctx.addPath(shadowPath)
     let shadowColors = [
-        NSColor(srgbRed: 0.01, green: 0.28, blue: 0.22, alpha: 0.34).cgColor,
-        NSColor(srgbRed: 0.01, green: 0.24, blue: 0.19, alpha: 0.06).cgColor
+        NSColor(srgbRed: 0.62, green: 0.14, blue: 0.04, alpha: 0.36).cgColor,
+        NSColor(srgbRed: 0.55, green: 0.12, blue: 0.03, alpha: 0.06).cgColor
     ] as CFArray
     var shadowLocs: [CGFloat] = [0.0, 1.0]
     let shadowGrad = CGGradient(colorsSpace: cs, colors: shadowColors, locations: &shadowLocs)!
@@ -126,37 +127,51 @@ func renderIconPNG(px: Int) -> Data {
     )
     ctx.restoreGState()
 
-    // 3-Layer Proportional Centered Square NAND Chip Stack (Crisp White / Frosted Silver Geometric Facets)
-    let stackLayers: [(dy: CGFloat, topColor: NSColor, botColor: NSColor, strokeAlpha: CGFloat)] = [
-        (-stepY,
-         NSColor(srgbRed: 0.78, green: 0.88, blue: 0.86, alpha: 1.0),
-         NSColor(srgbRed: 0.66, green: 0.78, blue: 0.76, alpha: 1.0),
-         0.30),
-        (0.0,
-         NSColor(srgbRed: 0.89, green: 0.94, blue: 0.93, alpha: 1.0),
-         NSColor(srgbRed: 0.78, green: 0.86, blue: 0.84, alpha: 1.0),
-         0.45),
-        (stepY,
-         NSColor(srgbRed: 0.99, green: 1.00, blue: 1.00, alpha: 1.0),
-         NSColor(srgbRed: 0.89, green: 0.94, blue: 0.93, alpha: 1.0),
-         0.70)
+    // Left & Right Gull-Wing Metallic IC Pins (inspired by TSOP NAND flash package in Image 2)
+    let pinCount = 4
+    let pinW = max(2.2, s * 0.056)
+    let pinH = max(1.8, s * 0.036)
+    let drawPins: (CGRect, CGFloat) -> Void = { cr, alpha in
+        ctx.saveGState()
+        ctx.setFillColor(NSColor(srgbRed: 0.94, green: 0.95, blue: 0.97, alpha: alpha).cgColor)
+        for p in 0..<pinCount {
+            let frac = (CGFloat(p) + 0.5) / CGFloat(pinCount)
+            let py = cr.minY + cr.height * (0.14 + 0.72 * frac) - pinH * 0.5
+            let leftPin = CGPath(roundedRect: CGRect(x: cr.minX - pinW + s * 0.01, y: py, width: pinW, height: pinH), cornerWidth: pinH * 0.35, cornerHeight: pinH * 0.35, transform: nil)
+            let rightPin = CGPath(roundedRect: CGRect(x: cr.maxX - s * 0.01, y: py, width: pinW, height: pinH), cornerWidth: pinH * 0.35, cornerHeight: pinH * 0.35, transform: nil)
+            ctx.addPath(leftPin)
+            ctx.addPath(rightPin)
+            ctx.fillPath()
+        }
+        ctx.restoreGState()
+    }
+
+    // 2-Layer Centered NAND Flash Chip Stack (Bottom Die + Top IC Package)
+    let stackLayers: [(rect: CGRect, topColor: NSColor, botColor: NSColor, pinAlpha: CGFloat, isTop: Bool)] = [
+        (botChipRect,
+         NSColor(srgbRed: 0.87, green: 0.88, blue: 0.90, alpha: 1.0),
+         NSColor(srgbRed: 0.74, green: 0.76, blue: 0.80, alpha: 1.0),
+         0.55,
+         false),
+        (topChipRect,
+         NSColor(srgbRed: 1.00, green: 1.00, blue: 1.00, alpha: 1.0),
+         NSColor(srgbRed: 0.90, green: 0.91, blue: 0.93, alpha: 1.0),
+         0.92,
+         true)
     ]
 
-    for (idx, layer) in stackLayers.enumerated() {
-        let cr = CGRect(
-            x: centerX - chipSize * 0.5,
-            y: centerY - chipSize * 0.5 + layer.dy,
-            width: chipSize,
-            height: chipSize
-        )
-        let crRadius = chipSize * 0.18
+    for layer in stackLayers {
+        drawPins(layer.rect, layer.pinAlpha)
+
+        let cr = layer.rect
+        let crRadius = chipH * 0.16
         let cp = CGPath(roundedRect: cr, cornerWidth: crRadius, cornerHeight: crRadius, transform: nil)
 
         ctx.saveGState()
         ctx.setShadow(
-            offset: CGSize(width: 0, height: -max(1.0, s * 0.012)),
-            blur: max(2.0, s * 0.024),
-            color: NSColor(srgbRed: 0.01, green: 0.22, blue: 0.18, alpha: 0.24).cgColor
+            offset: CGSize(width: 0, height: -max(1.2, s * 0.014)),
+            blur: max(2.4, s * 0.028),
+            color: NSColor(srgbRed: 0.42, green: 0.10, blue: 0.03, alpha: 0.28).cgColor
         )
         ctx.addPath(cp)
         ctx.setFillColor(layer.topColor.cgColor)
@@ -179,42 +194,38 @@ func renderIconPNG(px: Int) -> Data {
 
         ctx.saveGState()
         ctx.addPath(cp)
-        ctx.setStrokeColor(NSColor(white: 1.0, alpha: layer.strokeAlpha).cgColor)
-        ctx.setLineWidth(max(1.0, s * 0.012))
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: layer.isTop ? 0.80 : 0.45).cgColor)
+        ctx.setLineWidth(max(1.0, s * 0.011))
         ctx.strokePath()
         ctx.restoreGState()
 
-        // Clean side metallic pins on the top NAND chip
-        if idx == 2 {
+        // Subtle Pin-1 orientation dot in bottom-left corner of top NAND chip (like Image 2!)
+        if layer.isTop {
+            let dotR = max(2.0, s * 0.022)
+            let dotRect = CGRect(x: cr.minX + chipW * 0.11, y: cr.minY + chipH * 0.13, width: dotR * 2, height: dotR * 2)
             ctx.saveGState()
-            ctx.setFillColor(NSColor(white: 1.0, alpha: 0.72).cgColor)
-            let pinW = max(1.6, s * 0.026)
-            let pinH = max(2.0, s * 0.036)
-            for p in 0..<3 {
-                let frac = (CGFloat(p) + 0.5) / 3.0
-                let pxPos = cr.minX + cr.width * (0.20 + 0.60 * frac) - pinW * 0.5
-                ctx.fill(CGRect(x: pxPos, y: cr.maxY + s * 0.008, width: pinW, height: pinH))
-            }
+            ctx.setFillColor(NSColor(srgbRed: 0.92, green: 0.34, blue: 0.12, alpha: 0.35).cgColor)
+            ctx.fillEllipse(in: dotRect)
             ctx.restoreGState()
         }
     }
 
-    // Compact, proportional Heartbeat Pulse centered cleanly inside the top square NAND chip
-    let pulseMidY = topChipRect.midY
-    let pLeft = topChipRect.minX + chipSize * 0.16
-    let pW = chipSize * 0.68
+    // Compact, proportional Vermilion-Orange Heartbeat Pulse centered cleanly inside the top NAND chip
+    let pulseMidY = topChipRect.midY + chipH * 0.02
+    let pLeft = topChipRect.minX + chipW * 0.17
+    let pW = chipW * 0.66
 
     ctx.saveGState()
-    ctx.setStrokeColor(NSColor(srgbRed: 0.04, green: 0.58, blue: 0.45, alpha: 1.0).cgColor)
-    ctx.setLineWidth(max(2.0, s * 0.042))
+    ctx.setStrokeColor(NSColor(srgbRed: 0.92, green: 0.33, blue: 0.12, alpha: 1.0).cgColor)
+    ctx.setLineWidth(max(2.0, s * 0.040))
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
 
     ctx.move(to: CGPoint(x: pLeft, y: pulseMidY))
     ctx.addLine(to: CGPoint(x: pLeft + pW * 0.24, y: pulseMidY))
-    ctx.addLine(to: CGPoint(x: pLeft + pW * 0.36, y: pulseMidY + chipSize * 0.13))
-    ctx.addLine(to: CGPoint(x: pLeft + pW * 0.48, y: pulseMidY - chipSize * 0.17))
-    ctx.addLine(to: CGPoint(x: pLeft + pW * 0.62, y: pulseMidY + chipSize * 0.21))
+    ctx.addLine(to: CGPoint(x: pLeft + pW * 0.36, y: pulseMidY + chipH * 0.14))
+    ctx.addLine(to: CGPoint(x: pLeft + pW * 0.48, y: pulseMidY - chipH * 0.18))
+    ctx.addLine(to: CGPoint(x: pLeft + pW * 0.62, y: pulseMidY + chipH * 0.22))
     ctx.addLine(to: CGPoint(x: pLeft + pW * 0.74, y: pulseMidY))
     ctx.addLine(to: CGPoint(x: pLeft + pW, y: pulseMidY))
     ctx.strokePath()

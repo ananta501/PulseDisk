@@ -25,28 +25,37 @@ public enum AppThemeMode: String, CaseIterable, Codable, Identifiable {
 }
 
 public enum DashboardSection: String, CaseIterable, Identifiable {
-    case healthAndLifespan = "Health & Lifespan"
-    case speedBenchmark = "Speed Benchmark"
-    case smartTelemetry = "S.M.A.R.T. Telemetry"
-    case processActivity = "Process & Swap"
+    case health = "Health"
+    case speedTest = "Speed Test"
+    case details = "Details"
+    case activity = "Activity"
 
     public var id: String { rawValue }
 
     public var icon: String {
         switch self {
-        case .healthAndLifespan: return "heart.text.square.fill"
-        case .speedBenchmark: return "gauge.with.needle.fill"
-        case .smartTelemetry: return "list.bullet.rectangle.portrait.fill"
-        case .processActivity: return "memorychip.fill"
+        case .health: return "waveform.path.ecg"
+        case .speedTest: return "gauge.with.needle"
+        case .details: return "list.bullet.rectangle.portrait"
+        case .activity: return "chart.bar.fill"
+        }
+    }
+
+    public var headerPrompt: String {
+        switch self {
+        case .health: return "Is this SSD OK?"
+        case .speedTest: return "How fast are real reads & writes?"
+        case .details: return "S.M.A.R.T. attributes & snapshots"
+        case .activity: return "Running app writes & unified RAM swap"
         }
     }
 
     public var shortcutDigit: String {
         switch self {
-        case .healthAndLifespan: return "1"
-        case .speedBenchmark: return "2"
-        case .smartTelemetry: return "3"
-        case .processActivity: return "4"
+        case .health: return "1"
+        case .speedTest: return "2"
+        case .details: return "3"
+        case .activity: return "4"
         }
     }
 }

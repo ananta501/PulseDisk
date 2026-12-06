@@ -2,9 +2,9 @@ import AppKit
 import PulseDiskCore
 import SwiftUI
 
-/// Left Sidebar of the 2-Pane Precision Instrument Deck:
-/// Clean, scannable hardware utility navigation: Physical Drives, 4 Core Workspaces,
-/// Utility Actions, and Apple Silicon Built-In Engine + Settings footer.
+/// Image 3 Sidebar + Image 2 Simplified Menu:
+/// Ultra-clean 218pt rail housing Brand Logo, Drives list, 4 core views (`Health`, `Speed Test`, `Details`, `Activity`),
+/// and calm bottom hardware status + Settings (`⌘,`).
 struct PulseDiskLeftRail: View {
     @ObservedObject var viewModel: PulseDiskViewModel
     let theme: StudioTheme
@@ -16,28 +16,29 @@ struct PulseDiskLeftRail: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 18) {
                         brandHeader
                         drivesSection
-                        workspaceSection
-                        toolsSection
+                        checkNavigationSection
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 14)
                     .padding(.bottom, 14)
                 }
 
+                Spacer(minLength: 0)
+
                 Rectangle()
                     .fill(theme.hairline)
                     .frame(height: 1)
 
-                hardwareAndSettingsFooter
+                bottomStatusAndSettingsFooter
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 12)
             }
-            .frame(width: 230)
+            .frame(width: 218)
         }
-        .frame(width: 230)
+        .frame(width: 218)
         .layoutPriority(2)
         .clipped()
         .overlay(alignment: .trailing) {
@@ -47,46 +48,18 @@ struct PulseDiskLeftRail: View {
         }
     }
 
-    // MARK: - Brand Header with Anodized Tachometer Emblem
+    // MARK: - Brand Header (Image 1 & Image 3)
 
     private var brandHeader: some View {
-        HStack(spacing: 9) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.06, green: 0.09, blue: 0.16), Color(red: 0.12, green: 0.17, blue: 0.24)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 28, height: 28)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                    )
-                Image(systemName: "gauge.with.needle.fill")
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [theme.emeraldOk, Color(red: 0.04, green: 0.72, blue: 0.96)],
-                            startPoint: .bottomLeading,
-                            endPoint: .topTrailing
-                        )
-                    )
-            }
+        HStack(spacing: 10) {
+            PulseDiskLogoMark(size: 30)
 
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text("PulseDisk")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundColor(theme.primaryText)
-                    Text("v\(PulseDiskVersion.current)")
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
-                }
-                Text("Apple Silicon SSD Utility")
-                    .font(.system(size: 9.8))
+                Text("PulseDisk")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                Text("SSD health & speed")
+                    .font(.system(size: 10.5))
                     .foregroundColor(theme.secondaryText)
             }
 
@@ -95,21 +68,20 @@ struct PulseDiskLeftRail: View {
         .padding(.horizontal, 3)
     }
 
-    // MARK: - Physical Drives
+    // MARK: - Drives Section (Image 3)
 
     private var drivesSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            sectionHeader("PHYSICAL DRIVES")
+        VStack(alignment: .leading, spacing: 6) {
+            sectionHeader("Drives")
 
             ForEach(viewModel.liveHardwareDrives) { drive in
                 let isSel = (viewModel.selectedDrive?.diskIdentity == drive.diskIdentity)
-                let badge = drive.ssdLifetimeLeftPercent.map { "\($0)%" } ?? "\(drive.overallHealthRating)%"
                 AppleMusicRailRow(
                     title: drive.volumeName,
-                    subtitle: "\(drive.model) · \(drive.bsdName)",
-                    icon: drive.isInternal ? "internaldrive.fill" : "externaldrive.fill",
-                    iconColor: theme.tierColor(drive.overallHealthTier),
-                    badgeText: badge,
+                    subtitle: "\(drive.isInternal ? "Internal" : "External") · \(drive.bsdName)",
+                    icon: drive.isInternal ? "internaldrive" : "externaldrive",
+                    iconColor: isSel ? theme.primaryText : theme.secondaryText,
+                    badgeText: "\(drive.overallHealthRating)",
                     badgeColor: theme.tierColor(drive.overallHealthTier),
                     isSelected: isSel,
                     theme: theme
@@ -117,21 +89,30 @@ struct PulseDiskLeftRail: View {
                     viewModel.selectedDriveID = drive.diskIdentity
                 }
             }
+
+            if viewModel.liveHardwareDrives.allSatisfy(\.isInternal) {
+                Text("External drives appear here when plugged in.")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(theme.secondaryText.opacity(0.75))
+                    .padding(.horizontal, 6)
+                    .padding(.top, 2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    // MARK: - 4 Core Workspaces
+    // MARK: - Simplified 4-Item Check Menu (Image 3 + Image 2 Simplicity)
 
-    private var workspaceSection: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            sectionHeader("WORKSPACE")
+    private var checkNavigationSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            sectionHeader("Check")
 
             ForEach(DashboardSection.allCases) { sec in
                 let isSel = (viewModel.activeSection == sec)
                 AppleMusicRailRow(
                     title: sec.rawValue,
                     icon: sec.icon,
-                    iconColor: isSel ? theme.systemBlueAccent : theme.secondaryText,
+                    iconColor: isSel ? theme.signalMint : theme.secondaryText,
                     shortcut: "⌘\(sec.shortcutDigit)",
                     isSelected: isSel,
                     theme: theme
@@ -142,102 +123,38 @@ struct PulseDiskLeftRail: View {
         }
     }
 
-    // MARK: - Utility Tools
+    // MARK: - Calm Footer (Image 3)
 
-    private var toolsSection: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            sectionHeader("UTILITIES")
-
-            AppleMusicRailRow(
-                title: "Refresh Telemetry",
-                icon: "arrow.clockwise",
-                iconColor: theme.emeraldOk,
-                shortcut: "⌘R",
-                isSpinning: viewModel.isRefreshing,
-                theme: theme
-            ) {
-                viewModel.refreshTelemetry(recordToHistory: false, showToast: true)
-            }
-
-            AppleMusicRailRow(
-                title: "Log Wear Snapshot",
-                icon: "clock.badge.checkmark",
-                iconColor: theme.systemBlueAccent,
-                shortcut: "⌘S",
-                theme: theme
-            ) {
-                viewModel.logManualSnapshot()
-            }
-
-            AppleMusicRailRow(
-                title: "Decode smartctl…",
-                icon: "terminal",
-                iconColor: theme.amberWarn,
-                shortcut: "⌘I",
-                theme: theme
-            ) {
-                viewModel.isShowingSmartctlSheet = true
-            }
-
-            AppleMusicRailRow(
-                title: "Export Report (.md)…",
-                icon: "square.and.arrow.down",
-                iconColor: theme.secondaryText,
-                shortcut: "⌘E",
-                theme: theme
-            ) {
-                viewModel.exportDiagnosticReportToDisk()
-            }
-        }
-    }
-
-    // MARK: - Hardware Chip + Settings Footer
-
-    private var hardwareAndSettingsFooter: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var bottomStatusAndSettingsFooter: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Circle()
-                    .fill(theme.emeraldOk)
+                    .fill(theme.signalMint)
                     .frame(width: 6.5, height: 6.5)
-                Text(viewModel.runtime?.chipBrand ?? "Apple Silicon")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundColor(theme.primaryText)
-                    .lineLimit(1)
-                Spacer()
-                Text("smartctl 7.5")
-                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                Text("\(viewModel.runtime?.chipBrand ?? "Apple Silicon") · read-only")
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundColor(theme.secondaryText)
+                    .lineLimit(1)
             }
+            .padding(.horizontal, 6)
 
-            Button {
+            AppleMusicRailRow(
+                title: "Settings",
+                icon: "slider.horizontal.3",
+                iconColor: theme.secondaryText,
+                shortcut: "⌘,",
+                theme: theme
+            ) {
                 viewModel.openSettings(tab: .generalAndWidget)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("Settings, Top Bar & About")
-                        .font(.system(size: 11, weight: .semibold))
-                    Spacer()
-                    Text("⌘,")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
-                }
-                .foregroundColor(theme.primaryText)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6.5)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.subtleTrackFill))
             }
-            .buttonStyle(.plain)
-            .pointingHandCursor()
         }
     }
 
     private func sectionHeader(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold))
-            .tracking(0.5)
+            .font(.system(size: 11, weight: .semibold))
             .foregroundColor(theme.sectionHeaderText)
-            .padding(.leading, 8)
-            .padding(.bottom, 2)
+            .padding(.leading, 6)
+            .padding(.bottom, 1)
     }
 }

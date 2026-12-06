@@ -51,14 +51,14 @@ private struct ShareableHealthCardView: View {
             LinearGradient(
                 colors: isDark
                     ? [
-                        Color(red: 0.08, green: 0.10, blue: 0.16),
-                        Color(red: 0.13, green: 0.11, blue: 0.21),
-                        Color(red: 0.07, green: 0.12, blue: 0.17)
+                        Color(red: 0.055, green: 0.065, blue: 0.075),
+                        Color(red: 0.070, green: 0.095, blue: 0.092),
+                        Color(red: 0.055, green: 0.065, blue: 0.075)
                     ]
                     : [
-                        Color(red: 0.89, green: 0.93, blue: 0.99),
-                        Color(red: 0.95, green: 0.92, blue: 0.98),
-                        Color(red: 0.90, green: 0.96, blue: 0.95)
+                        Color(red: 0.92, green: 0.96, blue: 0.95),
+                        Color(red: 0.95, green: 0.96, blue: 0.98),
+                        Color(red: 0.91, green: 0.97, blue: 0.94)
                     ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -68,11 +68,9 @@ private struct ShareableHealthCardView: View {
                 // Header
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 7) {
-                            Circle()
-                                .fill(theme.brandAccent)
-                                .frame(width: 8, height: 8)
-                            Text("PulseDisk · Read-Only macOS SSD Diagnostics")
+                        HStack(spacing: 8) {
+                            PulseDiskLogoMark(size: 20)
+                            Text("PulseDisk v\(PulseDiskVersion.current) · Read-Only macOS SSD Diagnostics")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(theme.secondaryText)
                         }
@@ -170,7 +168,7 @@ private struct ShareableHealthCardView: View {
                     }
                     Text("100% Free & Strictly Read-Only")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(theme.brandAccent)
+                        .foregroundColor(theme.signalMint)
                 }
             }
             .padding(26)

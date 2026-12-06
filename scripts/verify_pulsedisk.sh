@@ -51,7 +51,7 @@ if otool -L "${APP_BIN}" "${BUNDLED_SMARTCTL}" | grep -E "/opt/homebrew|/usr/loc
 fi
 echo "  [PASS] Both PulseDisk and embedded smartctl target arm64 minos 13.0 with zero external dylibs"
 
-echo "[6/7] Verifying Anodized Tachometer AppIcon.icns & Info.plist version sync..."
+echo "[6/7] Verifying Signal Mint Stacked-NAND Pulse AppIcon.icns & Info.plist version sync..."
 test -s "${ROOT_DIR}/PulseDisk.app/Contents/Resources/AppIcon.icns"
 grep -q "<string>${VERSION}</string>" "${ROOT_DIR}/PulseDisk.app/Contents/Info.plist"
 echo "  [PASS] AppIcon.icns & Info.plist v${VERSION} verified"

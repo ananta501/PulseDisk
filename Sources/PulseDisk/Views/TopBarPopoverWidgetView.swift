@@ -124,11 +124,9 @@ struct TopBarPopoverWidgetView: View {
         let proj = viewModel.primaryHardwareProjection
 
         VStack(spacing: 12) {
-            // Header: Gauge Icon · Title · Open App & Settings
+            // Header: Stacked-NAND Pulse Logo · Title · Open App & Settings
             HStack {
-                Image(systemName: "gauge.with.needle.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.emeraldOk)
+                PulseDiskLogoMark(size: 20)
 
                 Spacer()
 
@@ -309,16 +307,16 @@ struct TopBarPopoverWidgetView: View {
             Button {
                 onClosePopover()
                 DispatchQueue.main.async {
-                    viewModel.activeSection = .healthAndLifespan
+                    viewModel.activeSection = .health
                     viewModel.onPresentMainWindowRequested?()
                 }
             } label: {
-                Text("Open Full Lifespan Trajectory →")
+                Text("Open Health & Lifespan →")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(theme.systemBlueAccent)
+                    .foregroundColor(theme.signalMint)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.systemBlueAccent.opacity(0.14)))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.signalMint.opacity(0.14)))
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
@@ -349,16 +347,16 @@ struct TopBarPopoverWidgetView: View {
             Button {
                 onClosePopover()
                 DispatchQueue.main.async {
-                    viewModel.activeSection = .speedBenchmark
+                    viewModel.activeSection = .speedTest
                     viewModel.onPresentMainWindowRequested?()
                 }
             } label: {
-                Text("Open Read / Write Speed Benchmark →")
+                Text("Open Speed Test & Results Table →")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Color(red: 0.04, green: 0.14, blue: 0.09))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6.5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.systemBlueAccent))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.signalMint))
             }
             .buttonStyle(.plain)
             .pointingHandCursor()

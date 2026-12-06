@@ -40,7 +40,7 @@ cp "${ROOT_DIR}/Licenses/smartmontools-7.5/COPYING" "${APP_BUNDLE}/Contents/Reso
 cp "${ROOT_DIR}/Licenses/smartmontools-7.5/AUTHORS" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/AUTHORS"
 cp "${ROOT_DIR}/Licenses/smartmontools-7.5/README" "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5/README"
 
-echo "==> Generating Anodized Tachometer macOS AppIcon.icns..."
+echo "==> Generating Signal Mint Stacked-NAND Pulse macOS AppIcon.icns..."
 cat > /tmp/pulsedisk_gen_icon.swift << 'EOF'
 import AppKit
 import CoreGraphics
@@ -58,22 +58,22 @@ func renderIconPNG(px: Int) -> Data {
     )!
 
     let s = CGFloat(px)
-    let pad = s * 0.08
+    let pad = s * 0.075
     let rect = CGRect(x: pad, y: pad, width: s - pad * 2, height: s - pad * 2)
     let radius = rect.width * 0.225
     let squircle = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-    // Space-black anodized Apple Silicon squircle
+    // Matte Obsidian Apple Squircle (Image 1 aesthetic)
     ctx.saveGState()
     ctx.addPath(squircle)
     ctx.clip()
 
     let bgColors = [
-        NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.11, green: 0.15, blue: 0.24, alpha: 1.0).cgColor,
-        NSColor(srgbRed: 0.04, green: 0.07, blue: 0.13, alpha: 1.0).cgColor
+        NSColor(srgbRed: 0.11, green: 0.125, blue: 0.14, alpha: 1.0).cgColor,
+        NSColor(srgbRed: 0.075, green: 0.088, blue: 0.10, alpha: 1.0).cgColor,
+        NSColor(srgbRed: 0.055, green: 0.065, blue: 0.078, alpha: 1.0).cgColor
     ] as CFArray
-    var bgLocs: [CGFloat] = [0.0, 0.52, 1.0]
+    var bgLocs: [CGFloat] = [0.0, 0.55, 1.0]
     let bgGrad = CGGradient(colorsSpace: cs, colors: bgColors, locations: &bgLocs)!
     ctx.drawLinearGradient(
         bgGrad,
@@ -83,86 +83,82 @@ func renderIconPNG(px: Int) -> Data {
     )
     ctx.restoreGState()
 
-    // Subtle metallic rim
+    // Subtle anodized bezel rim
     ctx.saveGState()
     ctx.addPath(squircle)
-    ctx.setStrokeColor(NSColor(srgbRed: 0.36, green: 0.45, blue: 0.58, alpha: 0.48).cgColor)
-    ctx.setLineWidth(max(1.5, s * 0.018))
+    ctx.setStrokeColor(NSColor(srgbRed: 0.28, green: 0.32, blue: 0.36, alpha: 0.50).cgColor)
+    ctx.setLineWidth(max(1.2, s * 0.014))
     ctx.strokePath()
     ctx.restoreGState()
 
-    // Tachometer track arc (240 degrees)
-    let center = CGPoint(x: s * 0.50, y: s * 0.53)
-    let gaugeR = rect.width * 0.31
-    let startAngle = CGFloat(215.0 * .pi / 180.0)
-    let endAngle = CGFloat(-35.0 * .pi / 180.0)
-    let activeEndAngle = CGFloat(12.0 * .pi / 180.0)
+    // Stacked 3-Layer NAND Flash Silicon Chips (replacing M.2 stick!)
+    let chipW = rect.width * 0.52
+    let chipH = rect.height * 0.40
+    let baseX = s * 0.5 - chipW * 0.5
+    let baseY = s * 0.5 - chipH * 0.5 - s * 0.035
 
-    ctx.saveGState()
-    ctx.setLineCap(.round)
-    ctx.setLineWidth(max(3.0, s * 0.068))
-    ctx.setStrokeColor(NSColor(srgbRed: 0.22, green: 0.28, blue: 0.38, alpha: 0.90).cgColor)
-    ctx.addArc(center: center, radius: gaugeR, startAngle: startAngle, endAngle: endAngle, clockwise: true)
-    ctx.strokePath()
-
-    // Glowing emerald-to-cyan speed arc
-    ctx.setShadow(offset: .zero, blur: s * 0.045, color: NSColor(srgbRed: 0.06, green: 0.78, blue: 0.65, alpha: 0.55).cgColor)
-    ctx.setStrokeColor(NSColor(srgbRed: 0.07, green: 0.80, blue: 0.56, alpha: 1.0).cgColor)
-    ctx.addArc(center: center, radius: gaugeR, startAngle: startAngle, endAngle: CGFloat(75.0 * .pi / 180.0), clockwise: true)
-    ctx.strokePath()
-
-    ctx.setStrokeColor(NSColor(srgbRed: 0.05, green: 0.70, blue: 0.96, alpha: 1.0).cgColor)
-    ctx.addArc(center: center, radius: gaugeR, startAngle: CGFloat(75.0 * .pi / 180.0), endAngle: activeEndAngle, clockwise: true)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // Precision tachometer needle
-    ctx.saveGState()
-    ctx.setStrokeColor(NSColor.white.cgColor)
-    ctx.setLineWidth(max(2.5, s * 0.042))
-    ctx.setLineCap(.round)
-    let needleAngle = CGFloat(38.0 * .pi / 180.0)
-    let needleTip = CGPoint(
-        x: center.x + cos(needleAngle) * (gaugeR * 0.74),
-        y: center.y + sin(needleAngle) * (gaugeR * 0.74)
-    )
-    ctx.move(to: center)
-    ctx.addLine(to: needleTip)
-    ctx.strokePath()
-
-    let hubR = max(3.5, s * 0.055)
-    ctx.setFillColor(NSColor(srgbRed: 0.07, green: 0.80, blue: 0.56, alpha: 1.0).cgColor)
-    ctx.fillEllipse(in: CGRect(x: center.x - hubR, y: center.y - hubR, width: hubR * 2, height: hubR * 2))
-    ctx.restoreGState()
-
-    // NVMe pill badge at bottom
-    let pillW = rect.width * 0.42
-    let pillH = rect.height * 0.145
-    let pillRect = CGRect(x: s * 0.5 - pillW / 2, y: rect.minY + rect.height * 0.11, width: pillW, height: pillH)
-    let pillPath = CGPath(roundedRect: pillRect, cornerWidth: pillH * 0.45, cornerHeight: pillH * 0.45, transform: nil)
-    ctx.saveGState()
-    ctx.addPath(pillPath)
-    ctx.setFillColor(NSColor(srgbRed: 0.05, green: 0.65, blue: 0.92, alpha: 0.22).cgColor)
-    ctx.fillPath()
-    ctx.addPath(pillPath)
-    ctx.setStrokeColor(NSColor(srgbRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.45).cgColor)
-    ctx.setLineWidth(max(1.0, s * 0.012))
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    let gCtx = NSGraphicsContext(cgContext: ctx, flipped: false)
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = gCtx
-    let font = NSFont.monospacedSystemFont(ofSize: pillH * 0.66, weight: .bold)
-    let attrs: [NSAttributedString.Key: Any] = [
-        .font: font,
-        .foregroundColor: NSColor(srgbRed: 0.40, green: 0.84, blue: 1.0, alpha: 1.0)
+    let stackOffsets: [(dx: CGFloat, dy: CGFloat, alpha: CGFloat)] = [
+        (0, -s * 0.065, 0.34), // Bottom NAND die
+        (0, -s * 0.032, 0.56), // Middle NAND die
+        (0, 0,          0.90)  // Top NAND package
     ]
-    let str = "NVMe" as NSString
-    let textSize = str.size(withAttributes: attrs)
-    let drawY = pillRect.midY - (abs(font.descender) + font.capHeight * 0.5)
-    str.draw(at: NSPoint(x: pillRect.midX - textSize.width / 2, y: drawY), withAttributes: attrs)
-    NSGraphicsContext.restoreGraphicsState()
+
+    for (idx, layer) in stackOffsets.enumerated() {
+        let cr = CGRect(x: baseX + layer.dx, y: baseY + layer.dy, width: chipW, height: chipH)
+        let cp = CGPath(roundedRect: cr, cornerWidth: chipW * 0.14, cornerHeight: chipW * 0.14, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(cp)
+        ctx.setFillColor(NSColor(srgbRed: 0.11, green: 0.135, blue: 0.155, alpha: layer.alpha).cgColor)
+        ctx.fillPath()
+        ctx.addPath(cp)
+        ctx.setStrokeColor(NSColor(srgbRed: 0.34, green: 0.42, blue: 0.46, alpha: layer.alpha * 0.78).cgColor)
+        ctx.setLineWidth(max(1.2, s * 0.018))
+        ctx.strokePath()
+
+        // Side metallic NAND pins on top & bottom edges of top chip
+        if idx == 2 {
+            let pinColor = NSColor(srgbRed: 0.34, green: 0.42, blue: 0.46, alpha: 0.65).cgColor
+            ctx.setFillColor(pinColor)
+            let pinW = max(1.5, s * 0.032)
+            let pinH = max(2.0, s * 0.042)
+            for p in 0..<4 {
+                let frac = (CGFloat(p) + 0.5) / 4.0
+                let pxPos = cr.minX + cr.width * (0.14 + 0.72 * frac) - pinW * 0.5
+                ctx.fill(CGRect(x: pxPos, y: cr.maxY, width: pinW, height: pinH))
+                ctx.fill(CGRect(x: pxPos, y: cr.minY - s * 0.065 - pinH, width: pinW, height: pinH))
+            }
+            // Subtle inner die silhouette
+            let inner = cr.insetBy(dx: chipW * 0.16, dy: chipH * 0.22)
+            let ip = CGPath(roundedRect: inner, cornerWidth: inner.width * 0.14, cornerHeight: inner.width * 0.14, transform: nil)
+            ctx.addPath(ip)
+            ctx.setStrokeColor(NSColor(srgbRed: 0.28, green: 0.36, blue: 0.40, alpha: 0.45).cgColor)
+            ctx.setLineWidth(max(1.0, s * 0.012))
+            ctx.strokePath()
+        }
+        ctx.restoreGState()
+    }
+
+    // Glowing Signal Mint Heartbeat Pulse Line breaking cleanly above the NAND stack
+    let mint = NSColor(srgbRed: 0.36, green: 0.90, blue: 0.63, alpha: 1.0).cgColor
+    let mintGlow = NSColor(srgbRed: 0.30, green: 0.92, blue: 0.62, alpha: 0.68).cgColor
+    let yMid = s * 0.48
+
+    ctx.saveGState()
+    ctx.setShadow(offset: .zero, blur: max(3.0, s * 0.065), color: mintGlow)
+    ctx.setStrokeColor(mint)
+    ctx.setLineWidth(max(2.6, s * 0.058))
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+
+    ctx.move(to: CGPoint(x: rect.minX + rect.width * 0.09, y: yMid))
+    ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.31, y: yMid))
+    ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.39, y: yMid + rect.height * 0.12))
+    ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.46, y: yMid - rect.height * 0.17))
+    ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.55, y: yMid + rect.height * 0.27)) // Spike breaks above top of NAND stack!
+    ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.63, y: yMid))
+    ctx.addLine(to: CGPoint(x: rect.minX + rect.width * 0.91, y: yMid))
+    ctx.strokePath()
+    ctx.restoreGState()
 
     let cgImg = ctx.makeImage()!
     let rep = NSBitmapImageRep(cgImage: cgImg)

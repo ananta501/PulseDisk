@@ -10,18 +10,18 @@ struct PulseDiskMainView: View {
         let theme = StudioTheme(isDark: viewModel.effectiveIsDark)
 
         HStack(spacing: 0) {
-            // Pane 1: Clean Left Hardware & Workspace Sidebar (230pt)
+            // Left Sidebar (Image 3 structure + Image 2 simplicity)
             PulseDiskLeftRail(viewModel: viewModel, theme: theme)
 
-            // Pane 2: Full-Width Precision Instrument Deck (Zero Right-Sidebar Clutter)
+            // Main Content Stage (Image 3 Obsidian & Signal Mint aesthetic)
             VStack(spacing: 0) {
-                topUtilityToolbar(theme: theme)
-                mainDeckViewport(theme: theme)
+                topHeaderBar(theme: theme)
+                mainStageViewport(theme: theme)
             }
-            .frame(minWidth: 790, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 780, maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
         }
-        .frame(minWidth: 1020, maxWidth: .infinity, minHeight: 660, maxHeight: .infinity)
+        .frame(minWidth: 1000, maxWidth: .infinity, minHeight: 650, maxHeight: .infinity)
         .preferredColorScheme(viewModel.effectiveColorScheme)
         .sheet(isPresented: $viewModel.isShowingSmartctlSheet) {
             SmartctlImportSheet(viewModel: viewModel, theme: theme)
@@ -31,38 +31,51 @@ struct PulseDiskMainView: View {
         }
     }
 
-    // MARK: - Single Calm Top Utility Bar
+    // MARK: - Calm Top Header Bar (Image 3)
 
-    private func topUtilityToolbar(theme: StudioTheme) -> some View {
+    private func topHeaderBar(theme: StudioTheme) -> some View {
         ZStack {
             VisualEffectSurface(material: .headerView, blendingMode: .behindWindow)
             theme.headerTint
 
             HStack(spacing: 12) {
-                if let drive = viewModel.selectedDrive {
-                    HStack(spacing: 8) {
-                        Image(systemName: viewModel.activeSection.icon)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(theme.systemBlueAccent)
-                        Text(viewModel.activeSection.rawValue)
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundColor(theme.primaryText)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(viewModel.activeSection.rawValue)
+                        .font(.system(size: 14.5, weight: .bold))
+                        .foregroundColor(theme.primaryText)
 
-                        Text("·")
-                            .foregroundColor(theme.secondaryText)
-
-                        Text("\(drive.model) (\(drive.bsdName))")
-                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    if let drive = viewModel.selectedDrive {
+                        Text("\(viewModel.activeSection.headerPrompt) · \(drive.model)")
+                            .font(.system(size: 11))
                             .foregroundColor(theme.secondaryText)
                             .lineLimit(1)
-
-                        HealthStatusPill(tier: drive.overallHealthTier, theme: theme)
                     }
                 }
 
                 Spacer(minLength: 8)
 
-                // Compact Theme Picker
+                // Refresh Button (Image 3)
+                Button {
+                    viewModel.refreshTelemetry(recordToHistory: false, showToast: true)
+                } label: {
+                    Group {
+                        if viewModel.isRefreshing {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                    }
+                    .foregroundColor(theme.primaryText.opacity(0.85))
+                    .frame(width: 30, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 7.5, style: .continuous).fill(theme.subtleTrackFill))
+                    .overlay(RoundedRectangle(cornerRadius: 7.5, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help("Refresh S.M.A.R.T. & system telemetry (⌘R)")
+
+                // Compact Theme Switcher (Auto | Light | Dark — Image 3)
                 HStack(spacing: 2) {
                     ForEach(AppThemeMode.allCases) { mode in
                         let active = (viewModel.preferences.themeMode == mode)
@@ -72,10 +85,9 @@ struct PulseDiskMainView: View {
                             Image(systemName: mode.icon)
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundColor(active ? theme.primaryText : theme.secondaryText)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4.5)
+                                .frame(width: 26, height: 22)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                                         .fill(active ? theme.activeSegmentFill : Color.clear)
                                 )
                         }
@@ -84,58 +96,67 @@ struct PulseDiskMainView: View {
                         .help("Theme: \(mode.menuTitle)")
                     }
                 }
-                .padding(2.5)
+                .padding(3)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.subtleTrackFill))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
 
-                Button {
-                    viewModel.copyHealthCardPNGToClipboard()
+                // Unified Export & Tools Menu (Image 3 — keeps all features 1 click away without clutter!)
+                Menu {
+                    Button("Copy 2x Health Card PNG (⌘C)") {
+                        viewModel.copyHealthCardPNGToClipboard()
+                    }
+                    Button("Save 2x Health Card PNG… (⇧⌘S)") {
+                        viewModel.saveHealthCardPNGToDisk()
+                    }
+                    Divider()
+                    Button("Copy Markdown Report (⇧⌘C)") {
+                        viewModel.copyMarkdownReportToClipboard()
+                    }
+                    Button("Export Markdown Report… (⌘E)") {
+                        viewModel.exportDiagnosticReportToDisk()
+                    }
+                    Divider()
+                    Button("Log S.M.A.R.T. Snapshot (⌘S)") {
+                        viewModel.logManualSnapshot()
+                    }
+                    Button("Decode Pasted smartctl… (⌘I)") {
+                        viewModel.isShowingSmartctlSheet = true
+                    }
                 } label: {
-                    Label("Copy Card", systemImage: "doc.on.doc")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7.5, style: .continuous).fill(theme.subtleTrackFill))
+                    HStack(spacing: 5) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("Export")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundColor(theme.primaryText)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5.5)
+                    .background(RoundedRectangle(cornerRadius: 7.5, style: .continuous).fill(theme.subtleTrackFill))
+                    .overlay(RoundedRectangle(cornerRadius: 7.5, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
                 .pointingHandCursor()
-                .help("Copy 2x Retina SSD Health Card PNG (serial redacted) — ⌘C")
-
-                Button {
-                    viewModel.exportDiagnosticReportToDisk()
-                } label: {
-                    Label("Export Report", systemImage: "square.and.arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                .fill(theme.systemBlueAccent)
-                        )
-                }
-                .buttonStyle(.plain)
-                .pointingHandCursor()
-                .help("Export full Markdown S.M.A.R.T. & Lifespan report — ⌘E")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
         }
-        .frame(height: 52)
+        .frame(height: 54)
         .overlay(alignment: .bottom) {
             Rectangle().fill(theme.hairline).frame(height: 1)
         }
     }
 
-    // MARK: - Main Deck Viewport
+    // MARK: - Main Content Viewport
 
-    private func mainDeckViewport(theme: StudioTheme) -> some View {
+    private func mainStageViewport(theme: StudioTheme) -> some View {
         ZStack(alignment: .bottom) {
             theme.stageBase
                 .ignoresSafeArea()
 
             if let drive = viewModel.selectedDrive {
                 ScrollView(.vertical, showsIndicators: true) {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 14) {
                         if let rt = viewModel.runtime {
                             ForEach(rt.installationAdvisories.filter(\.isWarning)) { adv in
                                 advisoryBanner(adv: adv, theme: theme)
@@ -143,17 +164,17 @@ struct PulseDiskMainView: View {
                         }
 
                         switch viewModel.activeSection {
-                        case .healthAndLifespan:
-                            healthAndLifespanView(drive: drive, theme: theme)
-                        case .speedBenchmark:
-                            speedBenchmarkView(drive: drive, theme: theme)
-                        case .smartTelemetry:
-                            smartTelemetryView(drive: drive, theme: theme)
-                        case .processActivity:
-                            processAndSwapView(drive: drive, theme: theme)
+                        case .health:
+                            healthPageView(drive: drive, theme: theme)
+                        case .speedTest:
+                            speedTestPageView(drive: drive, theme: theme)
+                        case .details:
+                            detailsPageView(drive: drive, theme: theme)
+                        case .activity:
+                            activityPageView(drive: drive, theme: theme)
                         }
                     }
-                    .padding(20)
+                    .padding(18)
                 }
             }
 
@@ -161,7 +182,7 @@ struct PulseDiskMainView: View {
                 HStack(spacing: 7) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(theme.emeraldOk)
+                        .foregroundColor(theme.signalMint)
                     Text(toast)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundColor(theme.primaryText)
@@ -169,7 +190,7 @@ struct PulseDiskMainView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .liquidGlass(isDark: theme.isDark)
-                .padding(.bottom, 16)
+                .padding(.bottom, 14)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -196,10 +217,10 @@ struct PulseDiskMainView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 10.5, weight: .semibold))
-            .foregroundColor(theme.systemBlueAccent)
+            .foregroundColor(theme.signalMint)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Capsule().fill(theme.systemBlueAccent.opacity(0.14)))
+            .background(Capsule().fill(theme.signalMint.opacity(0.14)))
             .pointingHandCursor()
         }
         .padding(13)
@@ -207,217 +228,287 @@ struct PulseDiskMainView: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.amberWarn.opacity(0.35), lineWidth: 1))
     }
 
-    // MARK: - View 1: Health & Lifespan (Unified Flagship Summary)
+    // MARK: - Page 1: Health (Exact Image 3 Layout & Aesthetic!)
 
-    private func healthAndLifespanView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
+    private func healthPageView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
         let proj = viewModel.currentProjection
-        let written = drive.totalBytesWritten ?? drive.bootBytesWritten
-        let ratedTarget = proj.impliedRatedTBWBytes ?? proj.industryStandardTBWBytes
-        let ceilingTarget = proj.enduranceCeilingTBWBytes
         let primaryYears = proj.ratedRemainingYears ?? proj.industryRemainingYears
+        let tierColor = theme.tierColor(drive.overallHealthTier)
 
-        return VStack(alignment: .leading, spacing: 16) {
-            // Drive Metadata Strip
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(theme.tierColor(drive.overallHealthTier).opacity(0.14))
-                        .frame(width: 42, height: 42)
-                    Image(systemName: drive.isInternal ? "internaldrive.fill" : "externaldrive.fill")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundColor(theme.tierColor(drive.overallHealthTier))
-                }
-
+        return VStack(alignment: .leading, spacing: 14) {
+            // 1. Giant Score Hero Card + ECG Heartbeat Waveform (Image 3)
+            HStack(alignment: .center, spacing: 26) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(drive.model)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(theme.primaryText)
-                    Text("\(drive.volumeName) (/dev/\(drive.bsdName)) · Serial \(drive.redactedSerial(hideSerial: viewModel.preferences.hideSerialNumbers)) · FW \(drive.firmware.isEmpty ? "System" : drive.firmware) · \(drive.interconnect)")
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
+                    Text("\(drive.overallHealthRating)")
+                        .font(.system(size: 60, weight: .heavy, design: .rounded))
+                        .foregroundColor(tierColor)
                         .lineLimit(1)
-                }
-
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(drive.source.badgeTitle)
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(theme.systemBlueAccent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(theme.systemBlueAccent.opacity(0.13)))
-                    Text(drive.completeness.displayTitle)
-                        .font(.system(size: 10))
+                    Text("Health score out of 100")
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(theme.secondaryText)
                 }
-            }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+                .frame(minWidth: 132, alignment: .leading)
 
-            // 3 Primary Hero KPI Cards (Consistent Grid)
-            HStack(spacing: 14) {
-                CircularMetricGauge(
-                    title: "Drive Health",
-                    valueText: "\(drive.overallHealthRating)%",
-                    subtitle: drive.overallHealthTier == .ok ? "Zero media or spare block faults" : drive.overallHealthTier.displayTitle,
-                    progress: Double(drive.overallHealthRating) / 100.0,
-                    accent: theme.tierColor(drive.overallHealthTier),
-                    badge: drive.overallHealthTier.shortBadge,
-                    theme: theme
-                )
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(healthHeadline(for: drive))
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(theme.primaryText)
 
-                CircularMetricGauge(
-                    title: "Rated Endurance Left",
-                    valueText: drive.ssdLifetimeLeftPercent.map { "\($0)%" } ?? "N/A",
-                    subtitle: drive.temperatureCelsius.map { "\(StorageFormatter.bytes(written)) written · \($0) °C NAND" } ?? "\(StorageFormatter.bytes(written)) written",
-                    progress: Double(drive.ssdLifetimeLeftPercent ?? 100) / 100.0,
-                    accent: drive.lifetimeLevel == .good ? theme.emeraldOk : (drive.lifetimeLevel == .average ? theme.systemBlueAccent : theme.amberWarn),
-                    badge: drive.lifetimeLevel.displayTitle,
-                    theme: theme
-                )
+                    Text(healthVerdictSubtitle(for: drive, projection: proj, primaryYears: primaryYears))
+                        .font(.system(size: 12.5))
+                        .foregroundColor(theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                CircularMetricGauge(
-                    title: "Estimated Lifespan",
-                    valueText: StorageFormatter.years(primaryYears),
-                    subtitle: "At \(StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay)) (\(StorageFormatter.bytes(proj.annualProjectedWriteBytes))/yr)",
-                    progress: min(1.0, primaryYears / 20.0),
-                    accent: theme.systemBlueAccent,
-                    badge: "HORIZON",
-                    theme: theme
-                )
-            }
-
-            // SSD Endurance Trajectory & Inline Calibration Card
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SSD ENDURANCE & LIFESPAN TRAJECTORY")
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.5)
-                            .foregroundColor(theme.sectionHeaderText)
-                        Text(proj.plainHeadline)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(theme.primaryText)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            viewModel.showCalibrationControls.toggle()
-                        }
-                    } label: {
-                        Label(viewModel.showCalibrationControls ? "Hide Calibration" : "Calibrate / What-If", systemImage: "slider.horizontal.3")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(theme.systemBlueAccent)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(theme.systemBlueAccent.opacity(0.13)))
-                    }
-                    .buttonStyle(.plain)
-                    .pointingHandCursor()
+                    HeartbeatPulseWaveform(accent: tierColor)
+                        .padding(.top, 4)
                 }
-
-                enduranceBarRow(
-                    label: "Manufacturer Rated Budget (\(StorageFormatter.bytes(ratedTarget, decimals: 0)))",
-                    currentBytes: written,
-                    targetBytes: ratedTarget,
-                    color: theme.emeraldOk,
-                    theme: theme
-                )
-
-                enduranceBarRow(
-                    label: "Extended Flash Ceiling (\(StorageFormatter.bytes(ceilingTarget, decimals: 1)) · Est. \(StorageFormatter.years(proj.enduranceCeilingRemainingYears)) left)",
-                    currentBytes: written,
-                    targetBytes: ceilingTarget,
-                    color: theme.systemBlueAccent,
-                    theme: theme
-                )
-
-                // 3 Daily Write Rate Measurement Methods Side-by-Side
-                HStack(spacing: 12) {
-                    methodRateCard(
-                        method: "Lifetime S.M.A.R.T. Avg",
-                        rate: proj.lifetimeBytesPerDay.map { StorageFormatter.gbPerDay(fromBytesPerDay: $0) } ?? "Needs SMART TBW",
-                        detail: "Total Written ÷ \(proj.activeDaysSourceLabel)",
-                        theme: theme
-                    )
-                    methodRateCard(
-                        method: "Current Boot Session",
-                        rate: proj.bootSessionBytesPerDay.map { StorageFormatter.gbPerDay(fromBytesPerDay: $0) } ?? "N/A",
-                        detail: "Boot Writes ÷ Uptime (\(viewModel.runtime?.formattedUptime ?? "live"))",
-                        theme: theme
-                    )
-                    methodRateCard(
-                        method: "Per-SSD Snapshot Delta",
-                        rate: proj.snapshotTrendBytesPerDay.map { StorageFormatter.gbPerDay(fromBytesPerDay: $0) } ?? "Log 2+ snapshots",
-                        detail: "Exact writes on THIS drive only (no external drive noise)",
-                        theme: theme
-                    )
-                }
-
-                if viewModel.showCalibrationControls {
-                    Divider()
-                    HStack(spacing: 18) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Toggle("Custom Mac Age (\(Int(viewModel.preferences.customOwnedDays)) days)", isOn: $viewModel.preferences.useCustomOwnedDays)
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Slider(value: $viewModel.preferences.customOwnedDays, in: 14...2555, step: 15)
-                                .disabled(!viewModel.preferences.useCustomOwnedDays)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            Toggle("What-If Daily Pace (\(Int(viewModel.preferences.scenarioWriteGBPerDay)) GB/day)", isOn: $viewModel.preferences.useScenarioWriteOverride)
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Slider(value: $viewModel.preferences.scenarioWriteGBPerDay, in: 5...500, step: 5)
-                                .disabled(!viewModel.preferences.useScenarioWriteOverride)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        Button("Reset") {
-                            viewModel.resetTrajectoryCalibration()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+            .padding(22)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
 
-            // APFS Free Space Guard + Diagnostic Findings
+            // 2. Unified 4-Column Metric Strip (Image 3)
+            HStack(spacing: 0) {
+                fourColMetricCell(
+                    label: "Wear used",
+                    value: drive.percentageUsed.map { "\($0)%" } ?? "N/A",
+                    sub: "of rated endurance",
+                    theme: theme
+                )
+                verticalStripDivider(theme: theme)
+                fourColMetricCell(
+                    label: "Data written",
+                    value: drive.totalBytesWritten.map { StorageFormatter.bytes($0, decimals: 1) } ?? StorageFormatter.bytes(drive.bootBytesWritten, decimals: 1),
+                    sub: drive.totalBytesWritten != nil ? "over its lifetime" : "since last boot",
+                    theme: theme
+                )
+                verticalStripDivider(theme: theme)
+                fourColMetricCell(
+                    label: "Temperature",
+                    value: drive.temperatureCelsius.map { "\($0) °C" } ?? "N/A",
+                    sub: "safe up to \(viewModel.preferences.tempWarningCelsius) °C",
+                    theme: theme
+                )
+                verticalStripDivider(theme: theme)
+                fourColMetricCell(
+                    label: "Free space",
+                    value: String(format: "%.0f%%", drive.freeSpacePercent),
+                    sub: "\(StorageFormatter.bytes(drive.availableCapacityBytes, decimals: 1)) of \(StorageFormatter.bytes(drive.totalCapacityBytes, decimals: 1))",
+                    theme: theme
+                )
+            }
+            .padding(.vertical, 16)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+
+            // 3. Bottom 2-Column Split: "How long it will last" + "Checks (5 of 5 passed)" (Image 3)
             HStack(alignment: .top, spacing: 14) {
-                apfsFreeSpaceCard(drive: drive, theme: theme)
-                diagnosticSummaryCard(drive: drive, theme: theme)
+                howLongItWillLastCard(drive: drive, proj: proj, primaryYears: primaryYears, theme: theme)
+                checksSummaryCard(drive: drive, theme: theme)
             }
-
-            // First-Party Practical SSD Guide
-            firstPartyPurposeGuideCard(theme: theme)
         }
     }
 
-    // MARK: - View 2: Blackmagic-Style Disk Read & Write Speed Benchmark
+    private func howLongItWillLastCard(drive: DriveSnapshot, proj: LifespanProjection, primaryYears: Double, theme: StudioTheme) -> some View {
+        let barFillRatio = min(1.0, max(0.06, primaryYears / 20.0))
 
-    private func speedBenchmarkView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                Text("How long it will last")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("at \(StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay))")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
+                    Text("wear-out: \(StorageFormatter.years(primaryYears)) ›")
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(theme.signalMint)
+                }
+            }
+
+            // 0 -> 20 yrs Timeline Bar with "Typical Mac replacement (5-8 yrs)" marker (Image 3)
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let macStart = w * (5.0 / 20.0)
+                    let macWidth = w * (3.0 / 20.0)
+                    ZStack(alignment: .leading) {
+                        Text("Typical Mac replacement")
+                            .font(.system(size: 10.5, weight: .medium).italic())
+                            .foregroundColor(theme.secondaryText)
+                            .offset(x: max(0, macStart - 10), y: -18)
+
+                        // Base track
+                        Capsule()
+                            .fill(theme.subtleTrackFill)
+                            .frame(height: 11)
+
+                        // Signal Mint lifespan bar
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [theme.signalMint, theme.signalMint.opacity(0.45)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(12, w * CGFloat(barFillRatio)), height: 11)
+
+                        // Typical Mac replacement hatched zone (5-8 yrs)
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .strokeBorder(theme.primaryText.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                            .background(RoundedRectangle(cornerRadius: 3).fill(theme.primaryText.opacity(0.08)))
+                            .frame(width: macWidth, height: 19)
+                            .offset(x: macStart)
+
+                        // Today marker tick
+                        Rectangle()
+                            .fill(theme.primaryText)
+                            .frame(width: 2, height: 22)
+                    }
+                    .padding(.top, 18)
+                }
+                .frame(height: 44)
+
+                HStack {
+                    Text("Today")
+                    Spacer()
+                    Text("5 yrs")
+                    Spacer()
+                    Text("10 yrs")
+                    Spacer()
+                    Text("15 yrs")
+                    Spacer()
+                    Text("20 yrs")
+                }
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundColor(theme.secondaryText)
+            }
+
+            Text(
+                primaryYears >= 20
+                    ? "Rated wear-out is more than \(primaryYears >= 50 ? "50" : "\(Int(primaryYears))") years away, far past the edge of this chart. The SSD won't be what retires this Mac."
+                    : "At \(StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay)), rated endurance is projected to last \(StorageFormatter.years(primaryYears)) (extended flash ceiling: \(StorageFormatter.years(proj.enduranceCeilingRemainingYears)))."
+            )
+            .font(.system(size: 12))
+            .foregroundColor(theme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    viewModel.showCalibrationControls.toggle()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: viewModel.showCalibrationControls ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9.5, weight: .bold))
+                    Text("How this is estimated & calibrate")
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .foregroundColor(theme.signalMint)
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+
+            if viewModel.showCalibrationControls {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        compactRatePill("Lifetime Avg", proj.lifetimeBytesPerDay.map { StorageFormatter.gbPerDay(fromBytesPerDay: $0) } ?? "N/A", theme: theme)
+                        compactRatePill("Boot Session", proj.bootSessionBytesPerDay.map { StorageFormatter.gbPerDay(fromBytesPerDay: $0) } ?? "N/A", theme: theme)
+                        compactRatePill("Snapshot Δ", proj.snapshotTrendBytesPerDay.map { StorageFormatter.gbPerDay(fromBytesPerDay: $0) } ?? "2+ snaps", theme: theme)
+                    }
+
+                    Toggle("Custom Mac age (\(Int(viewModel.preferences.customOwnedDays)) days)", isOn: $viewModel.preferences.useCustomOwnedDays)
+                        .font(.system(size: 11))
+                    if viewModel.preferences.useCustomOwnedDays {
+                        Slider(value: $viewModel.preferences.customOwnedDays, in: 14...2555, step: 15)
+                    }
+
+                    Toggle("What-if daily write pace (\(Int(viewModel.preferences.scenarioWriteGBPerDay)) GB/day)", isOn: $viewModel.preferences.useScenarioWriteOverride)
+                        .font(.system(size: 11))
+                    if viewModel.preferences.useScenarioWriteOverride {
+                        Slider(value: $viewModel.preferences.scenarioWriteGBPerDay, in: 5...500, step: 5)
+                    }
+                }
+                .padding(11)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+    }
+
+    private func checksSummaryCard(drive: DriveSnapshot, theme: StudioTheme) -> some View {
+        let checks = buildHealthChecks(drive: drive)
+        let passedCount = checks.filter(\.passed).count
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Checks")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                Spacer()
+                Text("\(passedCount) of \(checks.count) passed")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(passedCount == checks.count ? theme.signalMint : theme.amberWarn)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(checks.enumerated()), id: \.element.id) { idx, chk in
+                    HStack(alignment: .top, spacing: 11) {
+                        Image(systemName: chk.passed ? "checkmark" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(chk.passed ? theme.signalMint : theme.amberWarn)
+                            .frame(width: 16)
+                            .padding(.top, 2)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(chk.title)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundColor(theme.primaryText)
+                            Text(chk.subtitle)
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 10)
+
+                    if idx < checks.count - 1 {
+                        Rectangle().fill(theme.hairline).frame(height: 1)
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+    }
+
+    // MARK: - Page 2: Speed Test (Image 2 Clean Bars + Workload Grid + Complete Test Results Table!)
+
+    private func speedTestPageView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
         let ratedTBW = viewModel.currentProjection.impliedRatedTBWBytes ?? viewModel.currentProjection.industryStandardTBWBytes
         let wearText = viewModel.benchmarkStressSize.wearImpactPercentText(ratedTBWBytes: ratedTBW)
         let activeResult = viewModel.lastBenchmarkResult
 
-        return VStack(alignment: .leading, spacing: 16) {
-            // Control Header Card
+        return VStack(alignment: .leading, spacing: 14) {
+            // Top Action & Config Strip (Image 2 style)
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Disk Read & Write Speed Benchmark")
-                        .font(.system(size: 16, weight: .bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Uncached Disk Speed Test")
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundColor(theme.primaryText)
-                    Text("Direct uncached file I/O (`F_NOCACHE`) measuring real physical NAND speed. Temporary file is auto-deleted immediately after test.")
-                        .font(.system(size: 11.5))
+                    Text("Direct `F_NOCACHE` file I/O in temporary cache · Wear impact: \(wearText) · Auto-cleaned immediately.")
+                        .font(.system(size: 11))
                         .foregroundColor(theme.secondaryText)
                 }
 
@@ -426,17 +517,17 @@ struct PulseDiskMainView: View {
                 Button {
                     viewModel.chooseBenchmarkFolder()
                 } label: {
-                    Label(viewModel.benchmarkTargetDisplayName, systemImage: "folder.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                    Label(viewModel.benchmarkTargetDisplayName, systemImage: "folder")
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(theme.primaryText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.subtleTrackFill))
+                        .background(RoundedRectangle(cornerRadius: 7.5, style: .continuous).fill(theme.subtleTrackFill))
+                        .overlay(RoundedRectangle(cornerRadius: 7.5, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(viewModel.isBenchmarkRunning)
                 .pointingHandCursor()
-                .help("Choose internal cache or any external SSD folder to benchmark")
 
                 Picker("", selection: $viewModel.benchmarkStressSize) {
                     ForEach(BenchmarkStressSize.allCases) { size in
@@ -444,7 +535,7 @@ struct PulseDiskMainView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 150)
+                .frame(width: 145)
                 .disabled(viewModel.isBenchmarkRunning)
 
                 Button {
@@ -456,185 +547,291 @@ struct PulseDiskMainView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: viewModel.isBenchmarkRunning ? "stop.fill" : "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                        Text(viewModel.isBenchmarkRunning ? "STOP" : "START")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Text(viewModel.isBenchmarkRunning ? "Stop test" : "Run speed test")
                             .font(.system(size: 12, weight: .bold))
                     }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 18)
+                    .foregroundColor(viewModel.isBenchmarkRunning ? .white : Color(red: 0.05, green: 0.14, blue: 0.09))
+                    .padding(.horizontal, 16)
                     .padding(.vertical, 7.5)
                     .background(
-                        Capsule().fill(viewModel.isBenchmarkRunning ? theme.brandAccent : theme.emeraldOk)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(viewModel.isBenchmarkRunning ? theme.brandAccent : theme.signalMint)
                     )
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
             }
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
 
             if let err = viewModel.benchmarkErrorMessage {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundColor(theme.brandAccent)
-                    Text(err)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(theme.primaryText)
-                    Spacer()
-                }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 10).fill(theme.brandAccent.opacity(0.12)))
+                Text(err)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(theme.brandAccent)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(theme.brandAccent.opacity(0.12)))
             }
 
-            // Dual Blackmagic-Style Sweeping Speedometer Arcs
-            HStack(spacing: 16) {
-                SpeedometerArcCard(
-                    title: "SEQUENTIAL WRITE",
-                    speedMBps: viewModel.liveWriteMBps,
-                    random4KMBps: viewModel.liveRandom4KWriteMBps,
-                    maxScaleMBps: 7500,
-                    accentGradient: [theme.emeraldOk, Color(red: 0.04, green: 0.72, blue: 0.96)],
-                    isActivePhase: viewModel.benchmarkPhase == .writingSequential,
-                    theme: theme
-                )
-
-                SpeedometerArcCard(
-                    title: "SEQUENTIAL READ",
-                    speedMBps: viewModel.liveReadMBps,
-                    random4KMBps: viewModel.liveRandom4KReadMBps,
-                    maxScaleMBps: 7500,
-                    accentGradient: [Color(red: 0.04, green: 0.72, blue: 0.96), theme.systemBlueAccent],
-                    isActivePhase: viewModel.benchmarkPhase == .readingSequential,
-                    theme: theme
-                )
-            }
-
-            // Status & Wear Safety Strip
-            VStack(alignment: .leading, spacing: 8) {
+            // Image 2 Speed Panel (Status Box + 4 Crisp Horizontal Bars + 2x2 Workload Readiness Grid)
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("PHASE: \(viewModel.benchmarkPhase.rawValue.uppercased())")
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    Text("Speed")
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundColor(theme.primaryText)
                     Spacer()
-                    Text("Estimated Wear Cost: \(wearText)")
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundColor(theme.emeraldOk)
-                    if let t = drive.temperatureCelsius {
-                        Text("·  NAND Temp: \(t) °C")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    Text("\(viewModel.benchmarkStressSize.displayTitle) · \(viewModel.benchmarkPhase.rawValue)")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
+                }
+
+                // Live Banner Box (Image 2)
+                VStack(spacing: 6) {
+                    if viewModel.isBenchmarkRunning {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Running \(viewModel.benchmarkPhase.rawValue)…")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(theme.primaryText)
+                        }
+                        ProgressView(value: viewModel.benchmarkProgress)
+                            .progressViewStyle(.linear)
+                            .tint(theme.signalMint)
+                            .frame(maxWidth: 360)
+                    } else if let res = activeResult {
+                        HStack(spacing: 28) {
+                            VStack(spacing: 2) {
+                                Text(String(format: "%.0f MB/s", res.sequentialWriteMBps))
+                                    .font(.system(size: 24, weight: .heavy, design: .monospaced))
+                                    .foregroundColor(theme.signalMint)
+                                Text("Sequential Write")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.secondaryText)
+                            }
+                            Rectangle().fill(theme.hairline).frame(width: 1, height: 34)
+                            VStack(spacing: 2) {
+                                Text(String(format: "%.0f MB/s", res.sequentialReadMBps))
+                                    .font(.system(size: 24, weight: .heavy, design: .monospaced))
+                                    .foregroundColor(theme.systemBlueAccent)
+                                Text("Sequential Read")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.secondaryText)
+                            }
+                        }
+                    } else {
+                        Text("Not tested yet")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(theme.primaryText)
+                        Text("Press Run speed test to measure real uncached read and write speed.")
+                            .font(.system(size: 11.5))
                             .foregroundColor(theme.secondaryText)
                     }
                 }
-                ProgressView(value: viewModel.benchmarkProgress)
-                    .progressViewStyle(.linear)
-                    .tint(theme.systemBlueAccent)
-            }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.elevatedCardFill))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+                .padding(.vertical, 18)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill.opacity(0.65)))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.flatCardBorder, style: StrokeStyle(lineWidth: 1, dash: activeResult == nil ? [4, 3] : [])))
 
-            // Real-World Workload Readiness Matrix (Will It Work?)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("REAL-WORLD WORKLOAD READINESS")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundColor(theme.sectionHeaderText)
-                    Spacer()
-                    if let res = activeResult, let t1 = res.startTempCelsius, let t2 = res.endTempCelsius {
-                        Text("Thermal Delta: \(t1)°C → \(t2)°C")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundColor(t2 >= 70 ? theme.amberWarn : theme.emeraldOk)
-                    }
+                // 4 Horizontal Speed Bars (Image 2 exact rows: Write, Read, 4K write, 4K read)
+                VStack(spacing: 11) {
+                    speedBarRow(label: "Write", mbps: viewModel.liveWriteMBps, maxScale: 7000, color: theme.signalMint, theme: theme)
+                    speedBarRow(label: "Read", mbps: viewModel.liveReadMBps, maxScale: 7000, color: theme.systemBlueAccent, theme: theme)
+                    speedBarRow(label: "4K write", mbps: viewModel.liveRandom4KWriteMBps, maxScale: 600, color: theme.signalMint.opacity(0.8), theme: theme)
+                    speedBarRow(label: "4K read", mbps: viewModel.liveRandom4KReadMBps, maxScale: 300, color: theme.systemBlueAccent.opacity(0.8), theme: theme)
                 }
 
-                let matrix: [WorkloadReadinessItem] = activeResult?.workloadReadiness ?? [
-                    WorkloadReadinessItem(id: "4k", title: "4K60 ProRes 422 HQ", requirement: "≥ 220 MB/s W/R", passed: false),
-                    WorkloadReadinessItem(id: "8k", title: "8K RAW 60fps Video", requirement: "≥ 900 MB/s W/R", passed: false),
-                    WorkloadReadinessItem(id: "xc", title: "Xcode & Docker Parallel", requirement: "≥ 1,500 MB/s R · ≥ 60 MB/s 4K", passed: false),
-                    WorkloadReadinessItem(id: "llm", title: "70B Local LLM Weights", requirement: "≥ 2,500 MB/s Read", passed: false)
+                // 2x2 Workload Readiness Grid (Image 2 exact cards!)
+                let readiness: [WorkloadReadinessItem] = activeResult?.workloadReadiness ?? [
+                    WorkloadReadinessItem(id: "4k", title: "ProRes 4K60 editing", requirement: "220 MB/s read & write", passed: false),
+                    WorkloadReadinessItem(id: "8k", title: "8K RAW video", requirement: "900 MB/s read & write", passed: false),
+                    WorkloadReadinessItem(id: "xc", title: "Xcode & Docker builds", requirement: "1,500 MB/s read · 60 MB/s 4K", passed: false),
+                    WorkloadReadinessItem(id: "llm", title: "Local 70B AI models", requirement: "2,500 MB/s read", passed: false)
                 ]
-
-                HStack(spacing: 12) {
-                    ForEach(matrix) { item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Image(systemName: activeResult == nil ? "circle.dashed" : (item.passed ? "checkmark.circle.fill" : "xmark.circle.fill"))
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(activeResult == nil ? theme.secondaryText : (item.passed ? theme.emeraldOk : theme.amberWarn))
+                let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(readiness) { item in
+                        HStack(alignment: .top, spacing: 9) {
+                            Image(systemName: activeResult == nil ? "circle.dashed" : (item.passed ? "checkmark.circle.fill" : "xmark.circle.fill"))
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(activeResult == nil ? theme.secondaryText : (item.passed ? theme.signalMint : theme.amberWarn))
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title)
-                                    .font(.system(size: 11.5, weight: .bold))
-                                    .foregroundColor(theme.primaryText)
-                                    .lineLimit(1)
-                            }
-                            Text(item.requirement)
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundColor(theme.secondaryText)
-                        }
-                        .padding(11)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
-                    }
-                }
-            }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
-
-            // Recent Benchmark Runs
-            if !viewModel.benchmarkHistory.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("RECENT BENCHMARK RUNS")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundColor(theme.sectionHeaderText)
-
-                    VStack(spacing: 1) {
-                        ForEach(viewModel.benchmarkHistory) { run in
-                            HStack {
-                                Text(run.targetVolumeName)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(theme.primaryText)
-                                Text("(\(run.stressSizeMB) MB)")
+                                Text(item.requirement)
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundColor(theme.secondaryText)
-                                Spacer()
-                                Text(String(format: "Write: %.0f MB/s  ·  Read: %.0f MB/s  ·  4K: %.0f / %.0f MB/s", run.sequentialWriteMBps, run.sequentialReadMBps, run.random4KWriteMBps, run.random4KReadMBps))
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(theme.systemBlueAccent)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8.5)
-                            .background(theme.elevatedCardFill)
+                            Spacer()
                         }
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill.opacity(0.7)))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
                 }
             }
+            .padding(18)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+
+            // Dedicated Speed Test Results Table (User Requested!)
+            speedTestResultsTable(theme: theme)
         }
     }
 
-    // MARK: - View 3: Inline-Expandable S.M.A.R.T. Telemetry Table
+    private func speedTestResultsTable(theme: StudioTheme) -> some View {
+        let timeFormatter: DateFormatter = {
+            let f = DateFormatter()
+            f.dateStyle = .none
+            f.timeStyle = .medium
+            return f
+        }()
 
-    private func smartTelemetryView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Click any S.M.A.R.T. indicator below to expand its plain-English engineering explanation and recommended action.")
-                .font(.system(size: 11.5))
-                .foregroundColor(theme.secondaryText)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Test Results Table")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(theme.primaryText)
+                Spacer()
+                Text("\(viewModel.benchmarkHistory.count) run(s) recorded")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(theme.secondaryText)
+            }
 
+            VStack(spacing: 0) {
+                // Header Row
+                HStack(spacing: 8) {
+                    Text("Time").frame(width: 72, alignment: .leading)
+                    Text("Volume").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Size").frame(width: 60, alignment: .trailing)
+                    Text("Write").frame(width: 86, alignment: .trailing)
+                    Text("Read").frame(width: 86, alignment: .trailing)
+                    Text("4K W/R").frame(width: 100, alignment: .trailing)
+                    Text("Thermal").frame(width: 72, alignment: .trailing)
+                }
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .foregroundColor(theme.sectionHeaderText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(theme.subtleTrackFill)
+
+                if viewModel.benchmarkHistory.isEmpty {
+                    Text("Run a speed test above to populate the comparison table across internal or external drives.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(theme.secondaryText)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                } else {
+                    ForEach(Array(viewModel.benchmarkHistory.enumerated()), id: \.element.id) { idx, run in
+                        HStack(spacing: 8) {
+                            Text(timeFormatter.string(from: run.timestamp))
+                                .frame(width: 72, alignment: .leading)
+                            Text(run.targetVolumeName)
+                                .fontWeight(.semibold)
+                                .foregroundColor(theme.primaryText)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(run.stressSizeMB) MB")
+                                .frame(width: 60, alignment: .trailing)
+                            Text(String(format: "%.0f MB/s", run.sequentialWriteMBps))
+                                .foregroundColor(theme.signalMint)
+                                .fontWeight(.bold)
+                                .frame(width: 86, alignment: .trailing)
+                            Text(String(format: "%.0f MB/s", run.sequentialReadMBps))
+                                .foregroundColor(theme.systemBlueAccent)
+                                .fontWeight(.bold)
+                                .frame(width: 86, alignment: .trailing)
+                            Text(String(format: "%.0f / %.0f", run.random4KWriteMBps, run.random4KReadMBps))
+                                .frame(width: 100, alignment: .trailing)
+                            Text(
+                                (run.startTempCelsius != nil && run.endTempCelsius != nil)
+                                    ? "\(run.startTempCelsius!)→\(run.endTempCelsius!)°C"
+                                    : "—"
+                            )
+                            .frame(width: 72, alignment: .trailing)
+                        }
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+
+                        if idx < viewModel.benchmarkHistory.count - 1 {
+                            Rectangle().fill(theme.hairline).frame(height: 1)
+                        }
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+    }
+
+    // MARK: - Page 3: Details (S.M.A.R.T. Table + Snapshots + smartctl Decoder)
+
+    private func detailsPageView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
+        let history = viewModel.historyForSelectedDrive
+        return VStack(alignment: .leading, spacing: 14) {
+            // Hardware Identity + Quick Actions Strip
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(drive.model) (/dev/\(drive.bsdName))")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(theme.primaryText)
+                    Text("Serial: \(drive.redactedSerial(hideSerial: viewModel.preferences.hideSerialNumbers)) · FW: \(drive.firmware.isEmpty ? "System" : drive.firmware) · Bus: \(drive.interconnect) · Engine: \(drive.source.badgeTitle)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Button {
+                    viewModel.logManualSnapshot()
+                } label: {
+                    Label("Log Snapshot", systemImage: "clock.badge.checkmark")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(theme.primaryText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 7.5).fill(theme.subtleTrackFill))
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+
+                Button {
+                    viewModel.isShowingSmartctlSheet = true
+                } label: {
+                    Label("Decode smartctl…", systemImage: "terminal")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(theme.signalMint)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 7.5).fill(theme.signalMint.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+
+            // Categorized Inline-Expandable S.M.A.R.T. Table
             ForEach(IndicatorCategory.allCases, id: \.rawValue) { cat in
                 let group = drive.indicators.filter { $0.category == cat }
                 if !group.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(cat.displayTitle.uppercased())
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.5)
+                        Text(cat.displayTitle)
+                            .font(.system(size: 11.5, weight: .bold))
                             .foregroundColor(theme.sectionHeaderText)
 
-                        VStack(spacing: 1) {
-                            ForEach(group) { ind in
+                        VStack(spacing: 0) {
+                            ForEach(Array(group.enumerated()), id: \.element.id) { idx, ind in
                                 let isExpanded = (viewModel.expandedIndicatorID == ind.id)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Button {
@@ -645,54 +842,28 @@ struct PulseDiskMainView: View {
                                         HStack(spacing: 12) {
                                             Circle()
                                                 .fill(theme.tierColor(ind.status))
-                                                .frame(width: 7.5, height: 7.5)
+                                                .frame(width: 7, height: 7)
 
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                HStack(spacing: 6) {
-                                                    Text(ind.name)
-                                                        .font(.system(size: 12.5, weight: .semibold))
-                                                        .foregroundColor(theme.primaryText)
-                                                    if ind.isPreFailCritical {
-                                                        Text("PRE-FAIL")
-                                                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                                            .foregroundColor(theme.brandAccent)
-                                                            .padding(.horizontal, 5)
-                                                            .padding(.vertical, 1.5)
-                                                            .background(Capsule().fill(theme.brandAccent.opacity(0.14)))
-                                                    }
-                                                }
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(ind.name)
+                                                    .font(.system(size: 12.5, weight: .semibold))
+                                                    .foregroundColor(theme.primaryText)
                                                 if let delta = ind.deltaText {
                                                     Text(delta)
-                                                        .font(.system(size: 10, weight: .medium))
-                                                        .foregroundColor(theme.systemBlueAccent)
+                                                        .font(.system(size: 10))
+                                                        .foregroundColor(theme.signalMint)
                                                 }
                                             }
 
                                             Spacer()
 
-                                            HStack(spacing: 6) {
-                                                ZStack(alignment: .leading) {
-                                                    Capsule().fill(theme.subtleTrackFill).frame(width: 76, height: 6)
-                                                    Capsule()
-                                                        .fill(theme.tierColor(ind.status))
-                                                        .frame(width: max(6, 76 * CGFloat(ind.healthScore) / 100.0), height: 6)
-                                                }
-                                                Text("\(ind.healthScore)%")
-                                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                                    .foregroundColor(theme.secondaryText)
-                                                    .frame(width: 36, alignment: .trailing)
-                                            }
-
                                             Text(ind.formattedValue)
                                                 .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                                                 .foregroundColor(theme.primaryText)
-                                                .frame(width: 240, alignment: .trailing)
-                                                .lineLimit(1)
 
                                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                                 .font(.system(size: 10, weight: .semibold))
                                                 .foregroundColor(theme.secondaryText)
-                                                .frame(width: 14)
                                         }
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 10)
@@ -702,437 +873,268 @@ struct PulseDiskMainView: View {
                                     .pointingHandCursor()
 
                                     if isExpanded {
-                                        VStack(alignment: .leading, spacing: 6) {
+                                        VStack(alignment: .leading, spacing: 5) {
                                             Text(ind.plainExplanation)
                                                 .font(.system(size: 11.5))
                                                 .foregroundColor(theme.primaryText.opacity(0.9))
                                             if let note = ind.technicalNote {
-                                                Text("Technical Note: \(note)")
+                                                Text(note)
                                                     .font(.system(size: 11))
                                                     .foregroundColor(theme.secondaryText)
                                             }
                                             Text("Guidance: \(ind.recommendation)")
                                                 .font(.system(size: 11, weight: .semibold))
-                                                .foregroundColor(theme.emeraldOk)
+                                                .foregroundColor(theme.signalMint)
                                         }
                                         .padding(.horizontal, 32)
                                         .padding(.bottom, 12)
-                                        .padding(.top, 2)
                                     }
                                 }
-                                .background(isExpanded ? theme.systemBlueAccent.opacity(theme.isDark ? 0.12 : 0.07) : theme.elevatedCardFill)
+                                .background(isExpanded ? theme.signalMint.opacity(theme.isDark ? 0.08 : 0.06) : Color.clear)
+
+                                if idx < group.count - 1 {
+                                    Rectangle().fill(theme.hairline).frame(height: 1)
+                                }
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.elevatedCardFill))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
                     }
                 }
             }
-        }
-    }
 
-    // MARK: - View 4: Process Disk Writers, Unified RAM Swap & Snapshot History
-
-    private func processAndSwapView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
-        let history = viewModel.historyForSelectedDrive
-        return VStack(alignment: .leading, spacing: 16) {
-            if let rt = viewModel.runtime {
-                HStack(spacing: 14) {
-                    horizonCard(
-                        badge: "APPLE SILICON & UPTIME",
-                        title: rt.formattedUptime,
-                        subtitle: "\(rt.chipBrand) (\(rt.cpuCoreCount)-core) · macOS \(rt.macOSVersion.isEmpty ? "arm64" : rt.macOSVersion)",
-                        accent: theme.systemBlueAccent,
-                        theme: theme
-                    )
-                    horizonCard(
-                        badge: "UNIFIED RAM & SWAP",
-                        title: StorageFormatter.bytes(rt.physicalRAMBytes, decimals: 0),
-                        subtitle: "Swap Used: \(StorageFormatter.bytes(rt.swapUsedBytes)) of \(StorageFormatter.bytes(rt.swapTotalBytes))",
-                        accent: rt.swapUsedBytes > 2_000_000_000 ? theme.amberWarn : theme.emeraldOk,
-                        theme: theme
-                    )
-                    horizonCard(
-                        badge: "ACTIVE PROCESS WRITES",
-                        title: StorageFormatter.bytes(rt.sumProcessBytesWritten),
-                        subtitle: "Cumulative bytes written by running user processes since launch",
-                        accent: theme.brandAccent,
-                        theme: theme
-                    )
-                }
-            }
-
-            // Top Running App Disk Writers
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("TOP RUNNING APP DISK WRITERS (SINCE LAUNCH)")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundColor(theme.sectionHeaderText)
-                    Spacer()
-                    Text("Read-only via Darwin `proc_pid_rusage`")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
-                }
-
-                VStack(spacing: 1) {
-                    ForEach(viewModel.topWriters.prefix(12)) { proc in
-                        HStack(spacing: 10) {
-                            Text(proc.processName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(theme.primaryText)
-                                .lineLimit(1)
-                            Text("PID \(proc.pid)")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundColor(theme.secondaryText)
-                            Spacer()
-                            Text("\(StorageFormatter.bytes(proc.bytesRead)) read")
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundColor(theme.secondaryText)
-                                .frame(width: 115, alignment: .trailing)
-                            Text("\(StorageFormatter.bytes(proc.bytesWritten)) written")
-                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                                .foregroundColor(theme.systemBlueAccent)
-                                .frame(width: 135, alignment: .trailing)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8.5)
-                        .background(theme.elevatedCardFill)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
-            }
-
-            // Historical Health Snapshots Chart
+            // Snapshot Trend Chart
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("LOCAL S.M.A.R.T. SNAPSHOT HISTORY (\(history.count) RECORDED)")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundColor(theme.sectionHeaderText)
-                    Spacer()
-                    Button {
-                        viewModel.logManualSnapshot()
-                    } label: {
-                        Label("Save Snapshot Now", systemImage: "plus.circle.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(theme.systemBlueAccent)
-                    }
-                    .buttonStyle(.plain)
-                    .pointingHandCursor()
-                }
+                Text("Saved S.M.A.R.T. Snapshots (\(history.count))")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(theme.primaryText)
 
                 if #available(macOS 13.0, *), history.count >= 2 {
                     Chart(history) { item in
-                        LineMark(
-                            x: .value("Time", item.capturedAt),
-                            y: .value("Health %", item.overallHealthRating)
-                        )
-                        .foregroundStyle(theme.emeraldOk)
-                        PointMark(
-                            x: .value("Time", item.capturedAt),
-                            y: .value("Health %", item.overallHealthRating)
-                        )
-                        .foregroundStyle(theme.emeraldOk)
+                        LineMark(x: .value("Time", item.capturedAt), y: .value("Health", item.overallHealthRating))
+                            .foregroundStyle(theme.signalMint)
+                        PointMark(x: .value("Time", item.capturedAt), y: .value("Health", item.overallHealthRating))
+                            .foregroundStyle(theme.signalMint)
                     }
                     .chartYScale(domain: 0...100)
-                    .frame(height: 150)
+                    .frame(height: 140)
                 } else {
-                    Text("Log snapshots over time (`⌘S`) to plot your drive's historical health curve and calculate exact per-SSD daily write trends.")
+                    Text("Click Log Snapshot (`⌘S`) over time to track long-term health and exact per-SSD daily write deltas.")
                         .font(.system(size: 11.5))
                         .foregroundColor(theme.secondaryText)
                 }
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
         }
     }
 
-    // MARK: - Supporting Cards
+    // MARK: - Page 4: Activity (Top Running App Disk Writers & Unified RAM Swap)
 
-    private func apfsFreeSpaceCard(drive: DriveSnapshot, theme: StudioTheme) -> some View {
-        let usedRatio = drive.totalCapacityBytes > 0
-            ? Double(drive.usedCapacityBytes) / Double(drive.totalCapacityBytes)
-            : 0.3
-        let lowSpace = drive.freeSpacePercent < viewModel.preferences.freeSpaceWarningPercent
-
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text("APFS FREE-SPACE GUARD")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(0.5)
-                    .foregroundColor(theme.sectionHeaderText)
-                Spacer()
-                Text(String(format: "%.0f%% Free", drive.freeSpacePercent))
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundColor(lowSpace ? theme.amberWarn : theme.emeraldOk)
+    private func activityPageView(drive: DriveSnapshot, theme: StudioTheme) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let rt = viewModel.runtime {
+                HStack(spacing: 0) {
+                    fourColMetricCell(label: "Processor", value: rt.chipBrand, sub: "\(rt.cpuCoreCount) cores · macOS \(rt.macOSVersion)", theme: theme)
+                    verticalStripDivider(theme: theme)
+                    fourColMetricCell(label: "Time since boot", value: rt.formattedUptime, sub: "Darwin kern.boottime", theme: theme)
+                    verticalStripDivider(theme: theme)
+                    fourColMetricCell(label: "Unified RAM", value: StorageFormatter.bytes(rt.physicalRAMBytes, decimals: 0), sub: "Swap used: \(StorageFormatter.bytes(rt.swapUsedBytes))", theme: theme)
+                    verticalStripDivider(theme: theme)
+                    fourColMetricCell(label: "Active writes", value: StorageFormatter.bytes(rt.sumProcessBytesWritten), sub: "running user processes", theme: theme)
+                }
+                .padding(.vertical, 16)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
             }
 
-            Text("\(StorageFormatter.bytes(drive.availableCapacityBytes)) available of \(StorageFormatter.bytes(drive.totalCapacityBytes))")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(theme.primaryText)
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(theme.subtleTrackFill)
-                    Capsule()
-                        .fill(lowSpace ? theme.amberWarn : theme.systemBlueAccent)
-                        .frame(width: max(8, geo.size.width * CGFloat(min(1.0, usedRatio))))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Top Running App Disk Writers")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(theme.primaryText)
+                    Spacer()
+                    Text("Read-only via Darwin `proc_pid_rusage`")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(theme.secondaryText)
                 }
-            }
-            .frame(height: 9)
 
-            Text("Keeping at least 15% free space helps macOS and the NVMe controller wear-level cleanly without extra block erasures.")
-                .font(.system(size: 10.5))
-                .foregroundColor(theme.secondaryText)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
-    }
-
-    private func diagnosticSummaryCard(drive: DriveSnapshot, theme: StudioTheme) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("DIAGNOSTIC FINDINGS")
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.5)
-                .foregroundColor(theme.sectionHeaderText)
-
-            if drive.findings.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(theme.emeraldOk)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("All Monitored Checks Healthy")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(theme.primaryText)
-                        Text("Wear budget, reserve spare blocks, media integrity, temperature, and free-space headroom are within safe operating margins.")
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.secondaryText)
-                    }
-                }
-            } else {
-                ForEach(drive.findings.prefix(3)) { finding in
-                    let color = theme.tierColor(finding.severity)
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: finding.severity == .unknown ? "info.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundColor(color)
-                            .padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(finding.title)
-                                .font(.system(size: 11.5, weight: .bold))
+                VStack(spacing: 0) {
+                    ForEach(Array(viewModel.topWriters.prefix(15).enumerated()), id: \.element.id) { idx, proc in
+                        HStack(spacing: 10) {
+                            Text(proc.processName)
+                                .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundColor(theme.primaryText)
-                            Text(finding.actionStep)
-                                .font(.system(size: 10.5))
+                                .lineLimit(1)
+                            Text("PID \(proc.pid)")
+                                .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundColor(theme.secondaryText)
+                            Spacer()
+                            Text("\(StorageFormatter.bytes(proc.bytesRead)) read")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(theme.secondaryText)
+                                .frame(width: 115, alignment: .trailing)
+                            Text("\(StorageFormatter.bytes(proc.bytesWritten)) written")
+                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(theme.signalMint)
+                                .frame(width: 135, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+
+                        if idx < min(15, viewModel.topWriters.count) - 1 {
+                            Rectangle().fill(theme.hairline).frame(height: 1)
                         }
                     }
                 }
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.elevatedCardFill))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
     }
 
-    private func firstPartyPurposeGuideCard(theme: StudioTheme) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("HOW PULSEDISK HELPS PROTECT YOUR SSD")
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.5)
-                .foregroundColor(theme.sectionHeaderText)
+    // MARK: - Helpers
 
-            HStack(alignment: .top, spacing: 14) {
-                guideCol(
-                    icon: "shield.checkered",
-                    title: "Early Pre-Fail Warnings",
-                    body: "Monitors critical NVMe safety flags, spare block depletion, and media integrity errors well before macOS Disk Utility reports failure.",
-                    theme: theme
-                )
-                guideCol(
-                    icon: "hourglass",
-                    title: "Wear % vs. Capacity",
-                    body: "Flash Wear % measures erase cycles against rated endurance — completely separate from how full your folders are.",
-                    theme: theme
-                )
-                guideCol(
-                    icon: "gauge.with.needle.fill",
-                    title: "True Uncached Speed",
-                    body: "Run the Speed Benchmark anytime to verify sustained Read/Write throughput (`F_NOCACHE`) and confirm your drive is not thermally throttling.",
-                    theme: theme
-                )
-            }
+    private struct HealthCheckRowItem: Identifiable {
+        let id: String
+        let title: String
+        let subtitle: String
+        let passed: Bool
+    }
+
+    private func buildHealthChecks(drive: DriveSnapshot) -> [HealthCheckRowItem] {
+        let noCrit = (drive.criticalWarningBits ?? 0) == 0
+        let sparePct = drive.availableSparePercent ?? 100
+        let spareThresh = drive.availableSpareThresholdPercent ?? 10
+        let spareOk = sparePct >= spareThresh
+        let mediaErr = drive.mediaAndIntegrityErrors ?? 0
+        let temp = drive.temperatureCelsius
+        let tempWarn = viewModel.preferences.tempWarningCelsius
+        let tempOk = (temp ?? 35) < tempWarn
+        let freePct = drive.freeSpacePercent
+        let freeWarn = viewModel.preferences.freeSpaceWarningPercent
+        let freeOk = freePct >= freeWarn
+
+        return [
+            HealthCheckRowItem(
+                id: "crit",
+                title: noCrit ? "No critical warnings" : "Critical warning flag active",
+                subtitle: noCrit ? "The controller reports no alarms." : "Immediate backup recommended.",
+                passed: noCrit
+            ),
+            HealthCheckRowItem(
+                id: "spare",
+                title: "Spare blocks at \(sparePct)%",
+                subtitle: spareOk ? "Reserve flash for replacing worn cells is full." : "Reserve blocks are below threshold (\(spareThresh)%).",
+                passed: spareOk
+            ),
+            HealthCheckRowItem(
+                id: "media",
+                title: "\(mediaErr) media errors",
+                subtitle: mediaErr == 0 ? "No data has failed an integrity check." : "Uncorrectable flash errors detected — back up soon.",
+                passed: mediaErr == 0
+            ),
+            HealthCheckRowItem(
+                id: "temp",
+                title: temp.map { "\($0) °C" } ?? "Normal temperature",
+                subtitle: tempOk ? "Well below the \(tempWarn) °C warning level." : "Running above the \(tempWarn) °C warning threshold.",
+                passed: tempOk
+            ),
+            HealthCheckRowItem(
+                id: "free",
+                title: String(format: "%.0f%% free", freePct),
+                subtitle: freeOk ? "Above the \(Int(freeWarn))% needed for clean wear-levelling." : "Below \(Int(freeWarn))% — free up space to cut write amplification.",
+                passed: freeOk
+            )
+        ]
+    }
+
+    private func healthHeadline(for drive: DriveSnapshot) -> String {
+        switch drive.overallHealthTier {
+        case .ok: return "Your SSD is in excellent shape."
+        case .warning: return "Your SSD has a minor warning to review."
+        case .preFail: return "Early degradation detected — back up soon."
+        case .failed: return "Critical drive fault — back up immediately."
+        case .unknown: return "Basic storage telemetry active."
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
     }
 
-    private func guideCol(icon: String, title: String, body: String, theme: StudioTheme) -> some View {
+    private func healthVerdictSubtitle(for drive: DriveSnapshot, projection: LifespanProjection, primaryYears: Double) -> String {
+        let pace = StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)
+        if drive.overallHealthTier == .ok {
+            if primaryYears >= 20 {
+                return "No faults found. At your usual \(pace), it will outlast this Mac by decades."
+            }
+            return "No faults found. At your usual \(pace), rated endurance is projected for \(StorageFormatter.years(primaryYears))."
+        }
+        return drive.findings.first?.detail ?? "Inspect the Checks and Details tabs for recommended actions."
+    }
+
+    private func fourColMetricCell(label: String, value: String, sub: String, theme: StudioTheme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(theme.systemBlueAccent)
-                Text(title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(theme.primaryText)
-            }
-            Text(body)
-                .font(.system(size: 11))
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
                 .foregroundColor(theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func horizonCard(badge: String, title: String, subtitle: String, accent: Color, theme: StudioTheme) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(badge)
-                .font(.system(size: 9.5, weight: .bold))
-                .tracking(0.4)
-                .foregroundColor(accent)
-            Text(title)
+            Text(value)
                 .font(.system(size: 21, weight: .bold, design: .rounded))
                 .foregroundColor(theme.primaryText)
-            Text(subtitle)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(sub)
                 .font(.system(size: 10.5))
                 .foregroundColor(theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
         }
-        .padding(14)
+        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(theme.elevatedCardFill))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(theme.flatCardBorder, lineWidth: 1))
     }
 
-    private func enduranceBarRow(label: String, currentBytes: UInt64, targetBytes: UInt64, color: Color, theme: StudioTheme) -> some View {
-        let ratio = targetBytes > 0 ? min(1.0, Double(currentBytes) / Double(targetBytes)) : 0
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                Spacer()
-                Text(String(format: "%.2f%% consumed (%@ written)", ratio * 100.0, StorageFormatter.bytes(currentBytes)))
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundColor(theme.secondaryText)
-            }
+    private func verticalStripDivider(theme: StudioTheme) -> some View {
+        Rectangle().fill(theme.hairline).frame(width: 1, height: 48)
+    }
+
+    private func compactRatePill(_ label: String, _ value: String, theme: StudioTheme) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundColor(theme.secondaryText)
+            Text(value)
+                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                .foregroundColor(theme.primaryText)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.elevatedCardFill))
+    }
+
+    private func speedBarRow(label: String, mbps: Double, maxScale: Double, color: Color, theme: StudioTheme) -> some View {
+        let ratio = min(1.0, max(0.0, mbps / maxScale))
+        return HStack(spacing: 14) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(theme.primaryText)
+                .frame(width: 68, alignment: .leading)
+
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(theme.subtleTrackFill)
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(6, geo.size.width * CGFloat(ratio)))
-                }
-            }
-            .frame(height: 8)
-        }
-    }
-
-    private func methodRateCard(method: String, rate: String, detail: String, theme: StudioTheme) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(method)
-                .font(.system(size: 10.5, weight: .bold))
-                .foregroundColor(theme.secondaryText)
-            Text(rate)
-                .font(.system(size: 16.5, weight: .bold, design: .monospaced))
-                .foregroundColor(theme.primaryText)
-            Text(detail)
-                .font(.system(size: 10))
-                .foregroundColor(theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
-    }
-}
-
-// MARK: - Blackmagic-Style Sweeping Speedometer Arc Card
-
-private struct SpeedometerArcCard: View {
-    let title: String
-    let speedMBps: Double
-    let random4KMBps: Double
-    let maxScaleMBps: Double
-    let accentGradient: [Color]
-    let isActivePhase: Bool
-    let theme: StudioTheme
-
-    var body: some View {
-        let progress = max(0.0, min(1.0, speedMBps / maxScaleMBps))
-        return VStack(spacing: 8) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(0.6)
-                    .foregroundColor(theme.sectionHeaderText)
-                Spacer()
-                if isActivePhase {
-                    HStack(spacing: 4) {
-                        ProgressView().controlSize(.mini)
-                        Text("TESTING")
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .foregroundColor(accentGradient.first ?? theme.emeraldOk)
+                    if ratio > 0 {
+                        Capsule()
+                            .fill(color)
+                            .frame(width: max(8, geo.size.width * CGFloat(ratio)))
+                            .animation(.easeOut(duration: 0.16), value: ratio)
                     }
                 }
             }
+            .frame(height: 8)
 
-            ZStack {
-                // Background 240-degree track arc
-                Circle()
-                    .trim(from: 0.0, to: 0.68)
-                    .stroke(theme.subtleTrackFill, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                    .rotationEffect(.degrees(147.5))
-
-                // Active sweeping speed arc
-                Circle()
-                    .trim(from: 0.0, to: CGFloat(max(0.015, progress * 0.68)))
-                    .stroke(
-                        AngularGradient(colors: accentGradient, center: .center),
-                        style: StrokeStyle(lineWidth: 14, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(147.5))
-                    .animation(.easeOut(duration: 0.18), value: progress)
-
-                VStack(spacing: 2) {
-                    Text(speedMBps > 0 ? String(format: "%.0f", speedMBps) : "—")
-                        .font(.system(size: 34, weight: .heavy, design: .monospaced))
-                        .foregroundColor(theme.primaryText)
-                    Text("MB/s")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
-                }
-                .offset(y: 6)
-            }
-            .frame(width: 196, height: 168)
-
-            HStack {
-                Text("4K Random:")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(theme.secondaryText)
-                Text(random4KMBps > 0 ? String(format: "%.1f MB/s", random4KMBps) : "Pending")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundColor(theme.primaryText)
-                Spacer()
-                Text("Scale: \(Int(maxScaleMBps)) MB/s")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundColor(theme.secondaryText)
-            }
+            Text(mbps > 0 ? String(format: "%.0f MB/s", mbps) : "— MB/s")
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundColor(mbps > 0 ? theme.primaryText : theme.secondaryText)
+                .frame(width: 86, alignment: .trailing)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.elevatedCardFill))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isActivePhase ? (accentGradient.first ?? theme.emeraldOk).opacity(0.6) : theme.flatCardBorder, lineWidth: isActivePhase ? 1.5 : 1)
-        )
+        .frame(height: 20)
     }
 }
 

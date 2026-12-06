@@ -11,26 +11,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
             VStack(spacing: 12) {
                 HStack {
                     HStack(spacing: 9) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.06, green: 0.09, blue: 0.16), Color(red: 0.12, green: 0.17, blue: 0.24)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 30, height: 30)
-                            Image(systemName: "gauge.with.needle.fill")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [theme.emeraldOk, Color(red: 0.04, green: 0.72, blue: 0.96)],
-                                        startPoint: .bottomLeading,
-                                        endPoint: .topTrailing
-                                    )
-                                )
-                        }
+                        PulseDiskLogoMark(size: 32)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("PulseDisk")
                                 .font(.system(size: 14, weight: .bold))

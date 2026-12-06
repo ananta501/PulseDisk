@@ -2,6 +2,16 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-06
+
+### Changed & Added
+- **Signal Mint Stacked-NAND Pulse App Icon**: Replaced the tachometer app icon with a matte obsidian squircle depicting a 3-layer stack of NAND flash chips crossed by a glowing Signal Mint (`#5CE6A0`) heartbeat pulse line whose peak breaks above the top chip edge so it reads cleanly from `1024 px` down to `16 px` Dock and menu-bar sizes.
+- **Obsidian & Signal Mint UI Redesign**:
+  - **Simplified Sidebar (`Drives` + `Check`)**: Clean `218pt` sidebar listing connected drives with live health pills, a simplified 4-item navigation menu (`Health ⌘1`, `Speed Test ⌘2`, `Details ⌘3`, `Activity ⌘4`), and bottom chip/read-only badge + `Settings ⌘,`.
+  - **Health Overview (`⌘1`)**: Hero card with giant `100` score and live ECG heartbeat waveform, 4-column metric strip (`Wear used`, `Data written`, `Temperature`, `Free space`), `How long it will last` 0–20 year timeline with hatched `Typical Mac replacement` zone and expandable calibration controls, and `Checks` (`5 of 5 passed`) checklist.
+  - **Speed Test & Test Results Table (`⌘2`)**: Horizontal throughput bars (`Write`, `Read`, `4K write`, `4K read`), 2×2 workload readiness grid (`ProRes 4K60`, `8K RAW`, `Xcode & Docker`, `Local 70B AI`), plus a full **Test Results Table** recording timestamp, target drive, test size, Seq Write, Seq Read, 4K Write, 4K Read, and NAND temperature delta across runs.
+  - **Top Header `Export ▾` Menu**: Consolidated `Log Snapshot`, `Export 2x Health Card (PNG)`, `Export Markdown Report`, and `Decode smartctl…` into one clean header menu while keeping all features preserved across `Details` and `Activity`.
+
 ## [1.2.1] - 2026-12-06
 
 ### Changed & Added

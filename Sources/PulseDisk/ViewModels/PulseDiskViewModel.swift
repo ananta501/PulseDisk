@@ -40,7 +40,7 @@ final class PulseDiskViewModel: ObservableObject {
     }
 
     @Published var systemIsDark: Bool = true
-    @Published var activeSection: DashboardSection = .healthAndLifespan
+    @Published var activeSection: DashboardSection = .health
 
     @Published private(set) var drives: [DriveSnapshot] = []
     @Published var selectedDriveID: String = ""
@@ -348,7 +348,7 @@ final class PulseDiskViewModel: ObservableObject {
         pastedSmartctlText = ""
         refreshTelemetry(recordToHistory: false)
         selectedDriveID = snap.diskIdentity
-        activeSection = .healthAndLifespan
+        activeSection = .health
         presentToast("Decoded \(snap.model) S.M.A.R.T. report")
     }
 

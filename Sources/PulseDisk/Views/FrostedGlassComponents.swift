@@ -148,7 +148,7 @@ struct StudioTheme {
     }
 }
 
-// MARK: - Centered 2-Stack NAND Flash IC + Compact Pulse Logo Mark (Vibrant Orange Gradation)
+// MARK: - Centered 2-Stack NAND Flash IC + Compact Pulse Logo Mark (Orange #EC5A1E · Plum #4B2446 · Blush)
 
 struct PulseDiskLogoMark: View {
     var size: CGFloat = 28
@@ -160,14 +160,14 @@ struct PulseDiskLogoMark: View {
         let stepY = size * 0.068
 
         ZStack {
-            // Vibrant Vermilion-Orange -> Tangerine-Amber Square Squircle
+            // Orange #EC5A1E -> Warm Tangerine Squircle
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.90, green: 0.25, blue: 0.11),
-                            Color(red: 0.95, green: 0.42, blue: 0.12),
-                            Color(red: 0.97, green: 0.58, blue: 0.14)
+                            Color(red: 0.83, green: 0.28, blue: 0.08),
+                            Color(red: 0.925, green: 0.353, blue: 0.118),
+                            Color(red: 0.97, green: 0.58, blue: 0.19)
                         ],
                         startPoint: .bottomLeading,
                         endPoint: .topTrailing
@@ -176,30 +176,36 @@ struct PulseDiskLogoMark: View {
 
             // Subtle 45-degree diagonal depth shadow cast down-left
             LinearGradient(
-                colors: [Color(red: 0.58, green: 0.12, blue: 0.03).opacity(0.32), Color.clear],
+                colors: [Color(red: 0.48, green: 0.14, blue: 0.05).opacity(0.30), Color.clear],
                 startPoint: .center,
                 endPoint: .bottomLeading
             )
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 
-            // 2 Centered Stacked NAND Flash IC Chips with Left/Right Metallic Leads
+            // 2 Centered Stacked Plum NAND Flash IC Chips with Blush Leads
             ZStack {
-                // Bottom NAND Chip + Pins
+                // Bottom Plum NAND Chip + Pins
                 nandChipLayer(chipW: chipW, chipH: chipH, isTop: false)
                     .offset(y: stepY * 0.75)
 
-                // Top NAND Chip + Pins + Pin-1 Dot
+                // Top Plum NAND Chip + Pins + Warm Orange Pin-1 Dot
                 nandChipLayer(chipW: chipW, chipH: chipH, isTop: true)
                     .offset(y: -stepY * 0.65)
-                    .shadow(color: Color(red: 0.42, green: 0.10, blue: 0.03).opacity(0.24), radius: size * 0.04, y: size * 0.02)
+                    .shadow(color: Color(red: 0.18, green: 0.04, blue: 0.08).opacity(0.34), radius: size * 0.04, y: size * 0.02)
 
-                // Compact proportional vermilion-orange heartbeat pulse centered inside top NAND chip
+                // Warm Orange Pin-1 Dot (Top-Right of Top Plum Chip)
+                Circle()
+                    .fill(Color(red: 0.96, green: 0.56, blue: 0.18))
+                    .frame(width: max(2.2, size * 0.052), height: max(2.2, size * 0.052))
+                    .offset(x: chipW * 0.30, y: -stepY * 0.65 - chipH * 0.26)
+
+                // Compact Blush-White (#F5EDF2) Heartbeat Pulse centered inside top Plum NAND chip
                 Canvas { context, canvasSize in
                     let w = canvasSize.width
                     let h = canvasSize.height
-                    let midY = h * 0.48
-                    let left = w * 0.17
-                    let span = w * 0.66
+                    let midY = h * 0.50
+                    let left = w * 0.16
+                    let span = w * 0.68
                     var path = Path()
                     path.move(to: CGPoint(x: left, y: midY))
                     path.addLine(to: CGPoint(x: left + span * 0.24, y: midY))
@@ -211,8 +217,8 @@ struct PulseDiskLogoMark: View {
 
                     context.stroke(
                         path,
-                        with: .color(Color(red: 0.92, green: 0.33, blue: 0.12)),
-                        style: StrokeStyle(lineWidth: max(1.4, size * 0.046), lineCap: .round, lineJoin: .round)
+                        with: .color(Color(red: 0.97, green: 0.94, blue: 0.96)),
+                        style: StrokeStyle(lineWidth: max(1.4, size * 0.048), lineCap: .round, lineJoin: .round)
                     )
                 }
                 .frame(width: chipW, height: chipH)
@@ -221,22 +227,23 @@ struct PulseDiskLogoMark: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.8)
         )
         .frame(width: size, height: size)
-        .shadow(color: Color(red: 0.92, green: 0.35, blue: 0.12).opacity(0.32), radius: size * 0.12, y: size * 0.05)
+        .shadow(color: Color(red: 0.925, green: 0.353, blue: 0.118).opacity(0.32), radius: size * 0.12, y: size * 0.05)
     }
 
     private func nandChipLayer(chipW: CGFloat, chipH: CGFloat, isTop: Bool) -> some View {
         let pinW = max(1.6, size * 0.055)
         let pinH = max(1.2, size * 0.036)
+        let blush = Color(red: 0.96, green: 0.93, blue: 0.95)
         return ZStack {
-            // Left & Right TSOP IC Leads
+            // Left & Right Blush TSOP IC Leads
             HStack {
                 VStack(spacing: chipH * 0.11) {
                     ForEach(0..<4, id: \.self) { _ in
                         RoundedRectangle(cornerRadius: pinH * 0.35)
-                            .fill(Color.white.opacity(isTop ? 0.92 : 0.55))
+                            .fill(blush.opacity(isTop ? 0.96 : 0.58))
                             .frame(width: pinW, height: pinH)
                     }
                 }
@@ -244,20 +251,20 @@ struct PulseDiskLogoMark: View {
                 VStack(spacing: chipH * 0.11) {
                     ForEach(0..<4, id: \.self) { _ in
                         RoundedRectangle(cornerRadius: pinH * 0.35)
-                            .fill(Color.white.opacity(isTop ? 0.92 : 0.55))
+                            .fill(blush.opacity(isTop ? 0.96 : 0.58))
                             .frame(width: pinW, height: pinH)
                     }
                 }
             }
             .frame(width: chipW + pinW * 1.45, height: chipH * 0.78)
 
-            // Chip Package Body
+            // Plum (#4B2446) Chip Package Body
             RoundedRectangle(cornerRadius: chipH * 0.16, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: isTop
-                            ? [Color.white, Color(red: 0.90, green: 0.91, blue: 0.93)]
-                            : [Color(red: 0.87, green: 0.88, blue: 0.90), Color(red: 0.74, green: 0.76, blue: 0.80)],
+                            ? [Color(red: 0.32, green: 0.16, blue: 0.30), Color(red: 0.25, green: 0.11, blue: 0.24)]
+                            : [Color(red: 0.21, green: 0.09, blue: 0.20), Color(red: 0.14, green: 0.05, blue: 0.14)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

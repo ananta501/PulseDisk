@@ -65,17 +65,17 @@ func renderIconPNG(px: Int) -> Data {
     let radius = rect.width * 0.225
     let squircle = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-    // Orange #EC5A1E -> Warm Tangerine Squircle (Image 1 Palette)
+    // Vivid Red-Orange (#E63D17) -> Bright Orange (#F3681A) -> Golden Amber (#FC981D) Gradation (Reference Image 2)
     ctx.saveGState()
     ctx.addPath(squircle)
     ctx.clip()
 
     let bgColors = [
-        NSColor(srgbRed: 0.83, green: 0.28, blue: 0.08, alpha: 1.0).cgColor, // Deep Burnt Orange
-        NSColor(srgbRed: 0.925, green: 0.353, blue: 0.118, alpha: 1.0).cgColor, // Orange #EC5A1E
-        NSColor(srgbRed: 0.97, green: 0.58, blue: 0.19, alpha: 1.0).cgColor  // Golden Tangerine
+        NSColor(srgbRed: 0.89, green: 0.22, blue: 0.08, alpha: 1.0).cgColor, // Deep Vermilion Red-Orange (bottom-left)
+        NSColor(srgbRed: 0.95, green: 0.41, blue: 0.10, alpha: 1.0).cgColor, // Vibrant Orange (center)
+        NSColor(srgbRed: 0.99, green: 0.61, blue: 0.12, alpha: 1.0).cgColor  // Vivid Golden Amber (top-right)
     ] as CFArray
-    var bgLocs: [CGFloat] = [0.0, 0.50, 1.0]
+    var bgLocs: [CGFloat] = [0.0, 0.48, 1.0]
     let bgGrad = CGGradient(colorsSpace: cs, colors: bgColors, locations: &bgLocs)!
     ctx.drawLinearGradient(
         bgGrad,
@@ -84,7 +84,7 @@ func renderIconPNG(px: Int) -> Data {
         options: []
     )
 
-    // Crisp 45-degree diagonal long-shadow cast down-right/down-left from the 2-Stack NAND IC
+    // Crisp, High-Contrast 45-Degree Diagonal Shadow Silhouette (matching Reference Image 2!)
     let chipW = rect.width * 0.48
     let chipH = rect.height * 0.42
     let centerX = s * 0.5
@@ -105,18 +105,18 @@ func renderIconPNG(px: Int) -> Data {
     )
 
     let shadowPath = CGMutablePath()
-    shadowPath.move(to: CGPoint(x: topChipRect.minX + chipW * 0.06, y: topChipRect.maxY - chipH * 0.06))
-    shadowPath.addLine(to: CGPoint(x: topChipRect.maxX - chipW * 0.06, y: topChipRect.maxY - chipH * 0.08))
-    shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - chipW * 0.06, y: botChipRect.minY + chipH * 0.08))
-    shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - rect.width * 0.85, y: botChipRect.minY - rect.height * 0.85))
-    shadowPath.addLine(to: CGPoint(x: topChipRect.minX - rect.width * 0.85, y: topChipRect.maxY - rect.height * 0.85))
+    shadowPath.move(to: CGPoint(x: topChipRect.minX + chipW * 0.04, y: topChipRect.maxY - chipH * 0.05))
+    shadowPath.addLine(to: CGPoint(x: topChipRect.maxX - chipW * 0.04, y: topChipRect.maxY - chipH * 0.06))
+    shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - chipW * 0.04, y: botChipRect.minY + chipH * 0.06))
+    shadowPath.addLine(to: CGPoint(x: botChipRect.maxX - rect.width * 0.95, y: botChipRect.minY - rect.height * 0.95))
+    shadowPath.addLine(to: CGPoint(x: topChipRect.minX - rect.width * 0.95, y: topChipRect.maxY - rect.height * 0.95))
     shadowPath.closeSubpath()
 
     ctx.saveGState()
     ctx.addPath(shadowPath)
     let shadowColors = [
-        NSColor(srgbRed: 0.48, green: 0.14, blue: 0.05, alpha: 0.32).cgColor,
-        NSColor(srgbRed: 0.48, green: 0.14, blue: 0.05, alpha: 0.04).cgColor
+        NSColor(srgbRed: 0.72, green: 0.15, blue: 0.04, alpha: 0.46).cgColor,
+        NSColor(srgbRed: 0.68, green: 0.14, blue: 0.04, alpha: 0.24).cgColor
     ] as CFArray
     var shadowLocs: [CGFloat] = [0.0, 1.0]
     let shadowGrad = CGGradient(colorsSpace: cs, colors: shadowColors, locations: &shadowLocs)!

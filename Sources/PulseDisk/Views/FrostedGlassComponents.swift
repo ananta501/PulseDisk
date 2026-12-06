@@ -153,33 +153,67 @@ struct StudioTheme {
 struct PulseDiskLogoMark: View {
     var size: CGFloat = 28
 
+    private static let cachedBundleIcon: NSImage? = {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
+        return nil
+    }()
+
     var body: some View {
+        if let icon = Self.cachedBundleIcon {
+            // 100% Pixel-Identical to Dock AppIcon.icns (with full gradation & 45° shadow silhouette!)
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            fallbackVectorMark
+        }
+    }
+
+    private var fallbackVectorMark: some View {
         let corner = size * 0.225
         let chipW = size * 0.48
         let chipH = size * 0.42
         let stepY = size * 0.068
 
-        ZStack {
-            // Orange #EC5A1E -> Warm Tangerine Squircle
+        return ZStack {
+            // Vivid Red-Orange -> Bright Orange -> Golden Amber Squircle
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.83, green: 0.28, blue: 0.08),
-                            Color(red: 0.925, green: 0.353, blue: 0.118),
-                            Color(red: 0.97, green: 0.58, blue: 0.19)
+                            Color(red: 0.89, green: 0.22, blue: 0.08),
+                            Color(red: 0.95, green: 0.41, blue: 0.10),
+                            Color(red: 0.99, green: 0.61, blue: 0.12)
                         ],
                         startPoint: .bottomLeading,
                         endPoint: .topTrailing
                     )
                 )
 
-            // Subtle 45-degree diagonal depth shadow cast down-left
-            LinearGradient(
-                colors: [Color(red: 0.48, green: 0.14, blue: 0.05).opacity(0.30), Color.clear],
-                startPoint: .center,
-                endPoint: .bottomLeading
-            )
+            // Crisp 45-degree diagonal silhouette shadow
+            Canvas { context, canvasSize in
+                let w = canvasSize.width
+                let h = canvasSize.height
+                let cx = w * 0.5
+                let cy = h * 0.5
+                let topRect = CGRect(x: cx - chipW * 0.5, y: cy - chipH * 0.5 - stepY * 0.65, width: chipW, height: chipH)
+                let botRect = CGRect(x: cx - chipW * 0.5, y: cy - chipH * 0.5 + stepY * 0.75, width: chipW, height: chipH)
+
+                var p = Path()
+                p.move(to: CGPoint(x: topRect.minX + chipW * 0.04, y: topRect.minY + chipH * 0.05))
+                p.addLine(to: CGPoint(x: topRect.maxX - chipW * 0.04, y: topRect.minY + chipH * 0.06))
+                p.addLine(to: CGPoint(x: botRect.maxX - chipW * 0.04, y: botRect.maxY - chipH * 0.06))
+                p.addLine(to: CGPoint(x: botRect.maxX - w * 0.95, y: botRect.maxY + h * 0.95))
+                p.addLine(to: CGPoint(x: topRect.minX - w * 0.95, y: topRect.minY + h * 0.95))
+                p.closeSubpath()
+
+                context.fill(p, with: .color(Color(red: 0.70, green: 0.14, blue: 0.04).opacity(0.38)))
+            }
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 
             // 2 Centered Stacked Plum NAND Flash IC Chips with Blush Leads

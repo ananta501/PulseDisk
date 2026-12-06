@@ -847,7 +847,8 @@ struct LiquidGlassToolbarGroup<Content: View>: View {
 
     @ViewBuilder
     var body: some View {
-        if #available(macOS 26.0, *) {
+        let isCapture = ProcessInfo.processInfo.arguments.contains("--capture-screenshots")
+        if #available(macOS 26.0, *), !isCapture {
             GlassEffectContainer(spacing: spacing) {
                 HStack(spacing: spacing) {
                     content()
@@ -877,7 +878,8 @@ struct LiquidGlassPillButton: View {
 
     @ViewBuilder
     var body: some View {
-        if #available(macOS 26.0, *) {
+        let isCapture = ProcessInfo.processInfo.arguments.contains("--capture-screenshots")
+        if #available(macOS 26.0, *), !isCapture {
             if isPrimary {
                 Button(action: action) {
                     HStack(spacing: 5) {

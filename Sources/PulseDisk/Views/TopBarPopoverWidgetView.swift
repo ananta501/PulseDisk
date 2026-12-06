@@ -240,7 +240,9 @@ struct TopBarPopoverWidgetView: View {
         .frame(width: 312)
         .background(
             ZStack {
-                VisualEffectSurface(material: .popover, blendingMode: .behindWindow)
+                if !ProcessInfo.processInfo.arguments.contains("--capture-screenshots") {
+                    VisualEffectSurface(material: .popover, blendingMode: .behindWindow)
+                }
                 theme.isDark
                     ? Color(red: 0.08, green: 0.10, blue: 0.12).opacity(0.42)
                     : Color.white.opacity(0.45)
@@ -406,5 +408,89 @@ struct TopBarPopoverWidgetView: View {
                 .foregroundColor(valueColor ?? theme.primaryText)
                 .lineLimit(1)
         }
+    }
+}
+
+/// Clean 2x Retina showcase view of the macOS Top Bar 2-line stacked widget + open Popover
+/// (used by `--capture-screenshots` for GitHub README documentation).
+struct TopBarWidgetShowcaseView: View {
+    @ObservedObject var viewModel: PulseDiskViewModel
+
+    var body: some View {
+        let drive = viewModel.primaryHardwareDrive
+        let cols = TopBarStatusRenderer.columns(
+            style: .dualSSDAndTemp,
+            drive: drive,
+            projection: viewModel.primaryHardwareProjection
+        )
+
+        ZStack(alignment: .top) {
+            // Subtle macOS Plum-Orange ambient wallpaper backdrop
+            LinearGradient(
+                colors: [
+                    Color(red: 0.16, green: 0.08, blue: 0.17),
+                    Color(red: 0.27, green: 0.12, blue: 0.24),
+                    Color(red: 0.22, green: 0.11, blue: 0.16)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            VStack(spacing: 12) {
+                // Simulated macOS Top Menu Bar Strip showing the live 2-line stacked widget
+                HStack(spacing: 14) {
+                    Spacer()
+
+                    HStack(spacing: 9) {
+                        ForEach(Array(cols.enumerated()), id: \.offset) { _, col in
+                            VStack(alignment: .leading, spacing: -1) {
+                                Text(col.topLabel)
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.78))
+                                Text(col.bottomValue)
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.white)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.white.opacity(0.20))
+                    )
+
+                    Image(systemName: "wifi")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.85))
+                    Image(systemName: "battery.100")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.85))
+                    Text("Sun 10:00 PM")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(.white.opacity(0.92))
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 32)
+                .background(Color.black.opacity(0.35))
+
+                // Real Interactive TopBarPopoverWidgetView
+                TopBarPopoverWidgetView(viewModel: viewModel, onClosePopover: {})
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(viewModel.effectiveIsDark
+                                  ? Color(red: 0.12, green: 0.13, blue: 0.16).opacity(0.96)
+                                  : Color(red: 0.97, green: 0.97, blue: 0.98).opacity(0.97))
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(viewModel.effectiveIsDark ? 0.14 : 0.65), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.38), radius: 24, y: 10)
+                    .padding(.bottom, 26)
+            }
+        }
+        .frame(width: 480, height: 540)
     }
 }

@@ -115,33 +115,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.setContentSize(NSSize(width: 1180, height: 760))
         window.center()
 
-        let tabs: [(DashboardSection, String)] = [
-            (.health, "01-health.png"),
-            (.speedTest, "02-speed-test.png"),
-            (.details, "03-smart.png"),
-            (.activity, "04-activity.png")
-        ]
-
         Task { @MainActor [weak self, weak window] in
             // Wait for live telemetry & initial layout to populate
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             guard let self, let window, let vm = self.viewModel else { return }
             vm.selectPrimaryInternalDrive()
 
-            for (section, filename) in tabs {
-                vm.activeSection = section
-                try? await Task.sleep(nanoseconds: 550_000_000)
-                if let contentView = window.contentView {
-                    contentView.layoutSubtreeIfNeeded()
-                    let bounds = contentView.bounds
-                    if let rep = contentView.bitmapImageRepForCachingDisplay(in: bounds) {
-                        contentView.cacheDisplay(in: bounds, to: rep)
-                        if let png = rep.representation(using: .png, properties: [:]) {
-                            try? png.write(to: outDir.appendingPathComponent(filename))
-                        }
+            @MainActor
+            func capture(_ filename: String) {
+                guard let contentView = window.contentView else { return }
+                contentView.layoutSubtreeIfNeeded()
+                let bounds = contentView.bounds
+                if let rep = contentView.bitmapImageRepForCachingDisplay(in: bounds) {
+                    contentView.cacheDisplay(in: bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: outDir.appendingPathComponent(filename))
                     }
                 }
             }
+
+            // 1. Health tab
+            vm.activeSection = .health
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            capture("01-health.png")
+
+            // 2. Speed Test tab — run a real quick 256 MB test so dials, Will It Work?, and How Fast? show real results!
+            vm.activeSection = .speedTest
+            vm.benchmarkStressSize = .quick256MB
+            vm.continuousBenchmarkLoop = false
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            vm.startSpeedBenchmark()
+            for _ in 0..<60 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if !vm.isBenchmarkRunning { break }
+            }
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            capture("02-speed-test.png")
+
+            // 3. S.M.A.R.T. tab
+            vm.activeSection = .details
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            capture("03-smart.png")
+
+            // 4. Activity tab
+            vm.activeSection = .activity
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            capture("04-activity.png")
+
+            // 5. Mac Top Bar Widget + Popover Showcase (2x Retina via SwiftUI ImageRenderer)
+            if #available(macOS 13.0, *) {
+                let widgetShowcase = TopBarWidgetShowcaseView(viewModel: vm)
+                let renderer = ImageRenderer(content: widgetShowcase)
+                renderer.scale = 2.0
+                if let nsImage = renderer.nsImage,
+                   let tiff = nsImage.tiffRepresentation,
+                   let rep = NSBitmapImageRep(data: tiff),
+                   let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: outDir.appendingPathComponent("05-topbar-widget.png"))
+                }
+            }
+
             NSApp.terminate(nil)
         }
     }

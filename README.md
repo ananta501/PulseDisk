@@ -10,6 +10,7 @@
 [![Platform: macOS 13.0+](https://img.shields.io/badge/macOS-13.0%2B%20(Liquid%20Glass%20on%20macOS%2026%2B)-EC5A1E)](#apple-silicon-m-series-compatibility)
 [![Architecture: Apple Silicon arm64](https://img.shields.io/badge/Apple%20Silicon-M1%20%E2%80%93%20M5%20(arm64)-4B2446)](#apple-silicon-m-series-compatibility)
 [![Price: 100% Free Forever](https://img.shields.io/badge/Price-100%25%20Free%20Forever-21C978)](#what-pulsedisk-is)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20PulseDisk-FF813F?logo=buy-me-a-coffee&logoColor=white)](https://tako.id/ananta501)
 
 ---
 
@@ -37,6 +38,11 @@ PulseDisk presents all of this telemetry in plain English **out of the box with 
 | S.M.A.R.T. Attributes & Trends (`⌘3`) | Activity & Top App Writers (`⌘4`) |
 | :---: | :---: |
 | ![PulseDisk S.M.A.R.T. & Trends](assets/screenshots/03-smart.png) | ![PulseDisk Activity & Swap](assets/screenshots/04-activity.png) |
+
+<p align="center">
+  <strong>Opt-In Mac Top Bar Widget & Live Popover (Disabled by Default)</strong><br /><br />
+  <img src="assets/screenshots/05-topbar-widget.png" alt="PulseDisk Mac Top Bar Widget & Popover" width="420" />
+</p>
 
 ---
 
@@ -118,6 +124,14 @@ open /Applications/PulseDisk.app
 - **Always Keep Backups:** S.M.A.R.T. telemetry and lifespan projections are informational estimates based on hardware counters reported by your drive. Always maintain independent backups (such as Time Machine or an off-site clone).
 - **Read-Only Monitoring vs. Optional Speed Test:** All S.M.A.R.T., health, thermal, and activity collectors are strictly read-only. The **Speed Test** tab writes a temporary benchmark file *only* when you explicitly click **START** on a writable drive and removes it automatically upon completion or stop.
 - **No Affiliation:** PulseDisk is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., smartmontools, or any storage manufacturer.
+
+---
+
+## Support Development
+
+PulseDisk is **100% free and open-source forever** under `GPL-3.0-or-later` — no paywalls, no subscriptions, no ads. If PulseDisk helped you check your Mac's SSD health or test your external drives, you can optionally support its development:
+
+[![Buy Me a Coffee on Tako](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-tako.id%2Fananta501-FF813F?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white)](https://tako.id/ananta501)
 
 ---
 

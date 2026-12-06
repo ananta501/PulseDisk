@@ -2,6 +2,14 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.9] - 2026-12-06
+
+### Changed
+- **Clean Speedometer Readouts**: Removed the grey rectangle box inside the `WRITE` and `READ` dials so the `MB/s` digital readout sits cleanly on the dial face without colliding with scale ticks, and removed the redundant top folder circle button above `START`.
+- **Full-Width Liquid Glass Pill Bar (`S.M.A.R.T.`)**: Replaced the plain action buttons with a full-width Liquid Glass capsule bar (`Log Snapshot` primary Flame Orange pill + translucent glass pills for `Decode smartctl`, `Copy 2x PNG`, and `Export .md`).
+- **Subtle Sidebar Settings Gear**: Replaced the full sidebar `Settings` row with a subtle outline `gearshape` icon aligned neatly with the bottom Apple Silicon / version footer.
+- **Upgraded Menu Bar Inspector & Liquid Glass Controls**: Added a live menu-bar preview badge and inline display-style picker inside the Right Sidebar `Menu bar` card, and adopted custom **Liquid Glass Toggles** and **Liquid Glass Capsule Tabs** across toggles, stress sizes, and the Top Bar popover.
+
 ## [1.2.8] - 2026-12-06
 
 ### Changed

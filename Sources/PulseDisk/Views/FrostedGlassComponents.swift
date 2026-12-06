@@ -555,7 +555,7 @@ struct HealthStatusPill: View {
     }
 }
 
-// MARK: - Blackmagic-Style Dual Sweeping Disk Speedometer Gauge
+// MARK: - Machined Metallic-Bezel Disk Speedometer Gauge (Blackmagic-Style Reference)
 
 struct DiskSpeedometerGauge: View {
     let title: String
@@ -570,129 +570,181 @@ struct DiskSpeedometerGauge: View {
         let clamped = max(0.0, min(1.0, maxScaleMBps > 0 ? (valueMBps / maxScaleMBps) : 0.0))
 
         VStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
-                .tracking(1.1)
-                .foregroundColor(accent)
-
             ZStack {
+                // Machined Chrome-to-Gunmetal Outer Bezel
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.56, green: 0.58, blue: 0.61),
+                                Color(red: 0.24, green: 0.25, blue: 0.28),
+                                Color(red: 0.44, green: 0.46, blue: 0.50)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 196, height: 196)
+                    .shadow(color: Color.black.opacity(theme.isDark ? 0.55 : 0.24), radius: 10, y: 4)
+
+                // Inner Recessed Matte-Black Dial Face
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color(red: 0.16, green: 0.17, blue: 0.19),
+                                Color(red: 0.08, green: 0.085, blue: 0.10)
+                            ],
+                            center: .center,
+                            startRadius: 8,
+                            endRadius: 94
+                        )
+                    )
+                    .frame(width: 184, height: 184)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color.black.opacity(0.85), lineWidth: 2)
+                    )
+
+                // Precision Dial Arc, Redline Zone, Radial Ticks & Cyan Needle
                 Canvas { context, size in
                     let cx = size.width * 0.5
-                    let cy = size.height * 0.56
-                    let radius = min(size.width, size.height) * 0.43
-                    let startDeg: Double = 145
-                    let sweepDeg: Double = 250
-                    let endDeg = startDeg + sweepDeg
+                    let cy = size.height * 0.50
+                    let radius = min(size.width, size.height) * 0.415
+                    let startDeg: Double = 135
+                    let totalSweep: Double = 270
+                    let redlineStartDeg: Double = startDeg + totalSweep * 0.78
+                    let endDeg = startDeg + totalSweep
 
-                    // Background arc track
-                    var track = Path()
-                    track.addArc(
+                    // Main silver-white outer scale arc
+                    var mainArc = Path()
+                    mainArc.addArc(
                         center: CGPoint(x: cx, y: cy),
                         radius: radius,
                         startAngle: .degrees(startDeg),
+                        endAngle: .degrees(redlineStartDeg),
+                        clockwise: false
+                    )
+                    context.stroke(
+                        mainArc,
+                        with: .color(Color.white.opacity(0.52)),
+                        style: StrokeStyle(lineWidth: 2.0, lineCap: .butt)
+                    )
+
+                    // Redline zone arc (top-right end of scale)
+                    var redArc = Path()
+                    redArc.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: radius,
+                        startAngle: .degrees(redlineStartDeg),
                         endAngle: .degrees(endDeg),
                         clockwise: false
                     )
                     context.stroke(
-                        track,
-                        with: .color(theme.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.09)),
-                        style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                        redArc,
+                        with: .color(Color(red: 0.90, green: 0.24, blue: 0.18)),
+                        style: StrokeStyle(lineWidth: 2.4, lineCap: .butt)
                     )
 
-                    // Precision radial tick marks (major & minor)
-                    let tickCount = 24
-                    for i in 0...tickCount {
-                        let frac = Double(i) / Double(tickCount)
-                        let deg = startDeg + sweepDeg * frac
+                    // Major & Redline radial ticks
+                    let majorTicks = 8
+                    for i in 0...majorTicks {
+                        let frac = Double(i) / Double(majorTicks)
+                        let deg = startDeg + totalSweep * frac
                         let rad = deg * .pi / 180.0
-                        let isMajor = (i % 4 == 0)
-                        let rOuter = radius - 11
-                        let rInner = rOuter - (isMajor ? 8.5 : 4.5)
+                        let isRed = deg >= redlineStartDeg - 1
+                        let rOuter = radius
+                        let rInner = radius - 11
                         var tick = Path()
                         tick.move(to: CGPoint(x: cx + cos(rad) * rInner, y: cy + sin(rad) * rInner))
                         tick.addLine(to: CGPoint(x: cx + cos(rad) * rOuter, y: cy + sin(rad) * rOuter))
-                        let lit = frac <= clamped && valueMBps > 0
                         context.stroke(
                             tick,
-                            with: .color(lit ? accent.opacity(0.95) : (theme.isDark ? Color.white.opacity(isMajor ? 0.28 : 0.14) : Color.black.opacity(isMajor ? 0.26 : 0.12))),
-                            lineWidth: isMajor ? 1.8 : 1.0
+                            with: .color(isRed ? Color(red: 0.90, green: 0.24, blue: 0.18) : Color.white.opacity(0.62)),
+                            lineWidth: 1.8
                         )
                     }
 
-                    // Active glowing sweep arc
-                    if clamped > 0.005 {
-                        let activeEnd = startDeg + sweepDeg * clamped
-                        var activeArc = Path()
-                        activeArc.addArc(
-                            center: CGPoint(x: cx, y: cy),
-                            radius: radius,
-                            startAngle: .degrees(startDeg),
-                            endAngle: .degrees(activeEnd),
-                            clockwise: false
-                        )
+                    // Extra fine redline ticks inside red zone
+                    for step in 1...3 {
+                        let frac = 0.78 + (0.22 * Double(step) / 4.0)
+                        let deg = startDeg + totalSweep * frac
+                        let rad = deg * .pi / 180.0
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: cx + cos(rad) * (radius - 9), y: cy + sin(rad) * (radius - 9)))
+                        tick.addLine(to: CGPoint(x: cx + cos(rad) * radius, y: cy + sin(rad) * radius))
                         context.stroke(
-                            activeArc,
-                            with: .color(accent),
-                            style: StrokeStyle(lineWidth: 11, lineCap: .round)
+                            tick,
+                            with: .color(Color(red: 0.90, green: 0.24, blue: 0.18)),
+                            lineWidth: 1.5
                         )
                     }
 
-                    // Precision speedometer needle
-                    let needleDeg = startDeg + sweepDeg * clamped
+                    // Cyan-Blue Sweeping Pointer Needle (Exact Reference Aesthetic)
+                    let needleDeg = startDeg + totalSweep * clamped
                     let needleRad = needleDeg * .pi / 180.0
-                    let tipR = radius - 14
-                    let tailR: CGFloat = 12
-                    var needle = Path()
-                    needle.move(to: CGPoint(x: cx - cos(needleRad) * tailR, y: cy - sin(needleRad) * tailR))
-                    needle.addLine(to: CGPoint(x: cx + cos(needleRad) * tipR, y: cy + sin(needleRad) * tipR))
-                    context.stroke(
-                        needle,
-                        with: .color(theme.isDark ? Color.white.opacity(0.92) : Color(red: 0.12, green: 0.14, blue: 0.18)),
-                        style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
+                    let perpRad = needleRad + .pi / 2.0
+                    let tipR = radius - 4
+                    let tailR: CGFloat = 11
+                    let baseHalfW: CGFloat = 3.6
+                    let tipHalfW: CGFloat = 1.0
+
+                    let tipX = cx + cos(needleRad) * tipR
+                    let tipY = cy + sin(needleRad) * tipR
+                    let tailX = cx - cos(needleRad) * tailR
+                    let tailY = cy - sin(needleRad) * tailR
+
+                    var needlePoly = Path()
+                    needlePoly.move(to: CGPoint(x: tailX + cos(perpRad) * baseHalfW, y: tailY + sin(perpRad) * baseHalfW))
+                    needlePoly.addLine(to: CGPoint(x: tipX + cos(perpRad) * tipHalfW, y: tipY + sin(perpRad) * tipHalfW))
+                    needlePoly.addLine(to: CGPoint(x: tipX - cos(perpRad) * tipHalfW, y: tipY - sin(perpRad) * tipHalfW))
+                    needlePoly.addLine(to: CGPoint(x: tailX - cos(perpRad) * baseHalfW, y: tailY - sin(perpRad) * baseHalfW))
+                    needlePoly.closeSubpath()
+
+                    context.fill(
+                        needlePoly,
+                        with: .color(Color(red: 0.04, green: 0.74, blue: 1.00))
                     )
 
-                    // Center hub cap
-                    let hubRect = CGRect(x: cx - 6, y: cy - 6, width: 12, height: 12)
-                    context.fill(Path(ellipseIn: hubRect), with: .color(accent))
-                    let innerHub = CGRect(x: cx - 2.5, y: cy - 2.5, width: 5, height: 5)
-                    context.fill(Path(ellipseIn: innerHub), with: .color(.white))
+                    // Center metallic hub cap
+                    let hubOuter = CGRect(x: cx - 7, y: cy - 7, width: 14, height: 14)
+                    context.fill(Path(ellipseIn: hubOuter), with: .color(Color(red: 0.22, green: 0.24, blue: 0.28)))
+                    let hubInner = CGRect(x: cx - 4, y: cy - 4, width: 8, height: 8)
+                    context.fill(Path(ellipseIn: hubInner), with: .color(Color(red: 0.04, green: 0.74, blue: 1.00)))
                 }
-                .frame(height: 158)
-                .shadow(color: isActive ? accent.opacity(0.28) : .clear, radius: 10)
+                .frame(width: 184, height: 184)
+                .shadow(color: isActive ? Color(red: 0.04, green: 0.74, blue: 1.00).opacity(0.35) : .clear, radius: 8)
 
-                // Digital MB/s Readout tucked cleanly below the hub
+                // Top Dial Title ("WRITE" / "READ")
+                Text(title)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .tracking(1.2)
+                    .foregroundColor(Color.white.opacity(0.86))
+                    .offset(y: -36)
+
+                // Recessed Digital Display Box ("2020.1 / MB/s")
                 VStack(spacing: 1) {
-                    Text(valueMBps > 0 ? String(format: "%.0f", valueMBps) : "—")
-                        .font(.system(size: 26, weight: .heavy, design: .monospaced))
-                        .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
+                    Text(valueMBps > 0 ? String(format: "%.1f", valueMBps) : "0.0")
+                        .font(.system(size: 17.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(valueMBps > 0 ? .white : Color.white.opacity(0.45))
                         .monospacedDigit()
                     Text("MB/s")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.62))
                 }
+                .frame(width: 92, height: 42)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color(red: 0.07, green: 0.075, blue: 0.09))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                )
                 .offset(y: 44)
             }
-
-            // Scale endpoints + 4K Random sub-readout
-            HStack {
-                Text("0")
-                Spacer()
-                Text(random4KMBps > 0 ? String(format: "4K: %.1f MB/s", random4KMBps) : "4K: — MB/s")
-                    .foregroundColor(theme.primaryText.opacity(0.78))
-                Spacer()
-                Text(String(format: "%.0f", maxScaleMBps))
-            }
-            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-            .foregroundColor(theme.secondaryText)
-            .padding(.horizontal, 12)
+            .frame(width: 198, height: 198)
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.subtleTrackFill))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isActive ? accent.opacity(0.45) : theme.flatCardBorder, lineWidth: 1)
-        )
     }
 }

@@ -80,7 +80,7 @@ private struct ShareableHealthCardView: View {
                             .foregroundColor(theme.primaryText)
                             .lineLimit(1)
 
-                        Text("\(snapshot.volumeName) (\(snapshot.bsdName)) · Serial \(snapshot.redactedSerial(hideSerial: hideSerial)) · \(snapshot.interconnect)")
+                        Text("\(snapshot.volumeName) (\(snapshot.bsdName)) · \(snapshot.interconnect)")
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundColor(theme.secondaryText)
                     }

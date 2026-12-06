@@ -1085,11 +1085,12 @@ struct PulseDiskMainView: View {
                         .buttonStyle(.plain)
                         .pointingHandCursor()
 
-                        Text(viewModel.isBenchmarkRunning ? "\(viewModel.benchmarkPhase.rawValue) · \(Int(viewModel.benchmarkProgress * 100))%" : "Direct SSD I/O")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(viewModel.isBenchmarkRunning ? theme.signalMint : theme.secondaryText)
-                            .lineLimit(1)
-                            .help("Bypasses macOS RAM cache (F_NOCACHE) to measure real SSD flash speed")
+                        if viewModel.isBenchmarkRunning {
+                            Text("\(viewModel.benchmarkPhase.rawValue) · \(Int(viewModel.benchmarkProgress * 100))%")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(theme.signalMint)
+                                .lineLimit(1)
+                        }
                     }
                     .frame(width: 112)
 

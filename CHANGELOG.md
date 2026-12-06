@@ -2,6 +2,11 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.13] - 2026-12-06
+
+### Changed
+- **Removed `F_NOCACHE` Jargon & Idle Label**: Removed all user-facing `F_NOCACHE` references from the Speed Test view and Settings sheet, leaving the area beneath `START` clean while idle and displaying live progress only during an active benchmark.
+
 ## [1.2.12] - 2026-12-06
 
 ### Fixed & Changed

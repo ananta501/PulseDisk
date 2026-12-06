@@ -267,7 +267,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(theme.primaryText)
 
-                Text("PulseDisk is a native macOS SSD health and performance utility built for Apple Silicon M-series Macs (M1–M5). It reads S.M.A.R.T. flash wear, lifetime TBW, spare blocks, daily write pace, per-app disk activity, and on-demand uncached Read/Write speed benchmarks (F_NOCACHE) — 100% free, local-first, and self-contained.")
+                Text("PulseDisk is a native macOS SSD health and performance utility built for Apple Silicon M-series Macs (M1–M5). It reads S.M.A.R.T. flash wear, lifetime TBW, spare blocks, daily write pace, per-app disk activity, and on-demand uncached Read/Write speed benchmarks — 100% free, local-first, and self-contained.")
                     .font(.system(size: 12.5))
                     .foregroundColor(theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -360,7 +360,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     safetyRow("Strictly Read-Only Monitoring", detail: "S.M.A.R.T. health, lifespan projections, app activity, and the Top Bar widget never write to any drive.")
                     Divider().overlay(theme.hairline)
-                    safetyRow("Isolated Speed Benchmark", detail: "Runs only when you press START, uses an isolated F_NOCACHE temp file, and deletes it automatically on finish, Stop, or Quit.")
+                    safetyRow("Isolated Speed Benchmark", detail: "Runs only when you press START, uses an isolated uncached temporary file, and deletes it automatically on finish, Stop, or Quit.")
                     Divider().overlay(theme.hairline)
                     safetyRow("Safe Fallback Mode", detail: "If force-launched under Rosetta 2 or unsupported hardware, PulseDisk locks into safe read-only fallback mode.")
                 }

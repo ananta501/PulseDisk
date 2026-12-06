@@ -171,29 +171,40 @@ struct TopBarPopoverWidgetView: View {
             }
             .padding(.top, 2)
 
-            // In-Place Segmented Switcher (Adaptive Dark & Light)
-            HStack(spacing: 2) {
+            // Liquid Glass Capsule Tab Switcher (Image 5 Language, Adaptive Dark & Light)
+            HStack(spacing: 3) {
                 ForEach(PopoverWidgetTab.allCases) { tab in
                     let active = (tabBox.selectedTab == tab)
                     Button {
-                        tabBox.selectedTab = tab
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            tabBox.selectedTab = tab
+                        }
                     } label: {
                         Text(tab.rawValue)
-                            .font(.system(size: 11, weight: active ? .semibold : .medium))
-                            .foregroundColor(active ? theme.primaryText : theme.secondaryText)
+                            .font(.system(size: 11.5, weight: active ? .semibold : .regular))
+                            .foregroundColor(active ? .white : theme.secondaryText)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, 5.5)
                             .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(active ? theme.activeSegmentFill : Color.clear)
+                                Capsule().fill(
+                                    active
+                                        ? AnyShapeStyle(
+                                            LinearGradient(
+                                                colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.54, blue: 0.14)],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                        : AnyShapeStyle(Color.clear)
+                                )
                             )
                     }
                     .buttonStyle(.plain)
                     .pointingHandCursor()
                 }
             }
-            .padding(2.5)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.subtleTrackFill))
+            .padding(3)
+            .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
 
             if let drive {
                 switch tabBox.selectedTab {

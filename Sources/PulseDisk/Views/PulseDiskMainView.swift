@@ -308,11 +308,7 @@ struct PulseDiskMainView: View {
                                         .foregroundColor(theme.secondaryText)
                                 }
                                 Spacer(minLength: 8)
-                                Toggle("", isOn: $viewModel.preferences.useCustomOwnedDays)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                                    .tint(theme.signalMint)
+                                LiquidGlassToggle(isOn: $viewModel.preferences.useCustomOwnedDays, theme: theme)
                             }
                             if viewModel.preferences.useCustomOwnedDays {
                                 Slider(value: $viewModel.preferences.customOwnedDays, in: 30...3650, step: 30)
@@ -334,11 +330,7 @@ struct PulseDiskMainView: View {
                                         .foregroundColor(theme.secondaryText)
                                 }
                                 Spacer(minLength: 8)
-                                Toggle("", isOn: $viewModel.preferences.useScenarioWriteOverride)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                                    .tint(theme.signalMint)
+                                LiquidGlassToggle(isOn: $viewModel.preferences.useScenarioWriteOverride, theme: theme)
                             }
                             if viewModel.preferences.useScenarioWriteOverride {
                                 Slider(value: $viewModel.preferences.scenarioWriteGBPerDay, in: 10...500, step: 10)
@@ -351,29 +343,86 @@ struct PulseDiskMainView: View {
                     .liquidGlassCard(isDark: theme.isDark, cornerRadius: 11)
                 }
 
-                // Menu bar Card
+                // Menu bar Card (Upgraded with Live Preview + Quick Style Selector + Liquid Glass Toggle)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Menu bar")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(theme.primaryText)
 
-                    HStack(alignment: .center) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Show in menu bar")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundColor(theme.primaryText)
-                            Text("Health and temperature at a glance")
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.secondaryText)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Show in menu bar")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundColor(theme.primaryText)
+                                Text("Live SSD status at a glance")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.secondaryText)
+                            }
+                            Spacer(minLength: 6)
+                            LiquidGlassToggle(isOn: $viewModel.preferences.enableTopBarWidget, theme: theme)
                         }
-                        Spacer(minLength: 8)
-                        Toggle("", isOn: $viewModel.preferences.enableTopBarWidget)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .tint(theme.signalMint)
+                        .padding(.vertical, 10)
+
+                        Divider().overlay(theme.hairline)
+
+                        // Compact Live Preview & Metric Style Selector
+                        let cols = TopBarStatusRenderer.columns(
+                            style: viewModel.preferences.menuBarMetric,
+                            drive: viewModel.primaryHardwareDrive,
+                            projection: viewModel.primaryHardwareProjection
+                        )
+                        HStack(spacing: 8) {
+                            Text("Preview")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                            Spacer()
+                            HStack(spacing: 7) {
+                                if cols.isEmpty {
+                                    Image(systemName: "internaldrive")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundColor(theme.primaryText)
+                                } else {
+                                    ForEach(Array(cols.enumerated()), id: \.offset) { _, col in
+                                        VStack(alignment: .leading, spacing: -1) {
+                                            Text(col.topLabel)
+                                                .font(.system(size: 7.5, weight: .semibold))
+                                                .foregroundColor(theme.secondaryText)
+                                            Text(col.bottomValue)
+                                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                                .foregroundColor(theme.primaryText)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .liquidGlass(isDark: theme.isDark, cornerRadius: 8)
+                            .opacity(viewModel.preferences.enableTopBarWidget ? 1.0 : 0.55)
+                        }
+                        .padding(.vertical, 9)
+
+                        if viewModel.preferences.enableTopBarWidget {
+                            Divider().overlay(theme.hairline)
+
+                            HStack {
+                                Text("Style")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(theme.secondaryText)
+                                Spacer()
+                                Picker("", selection: $viewModel.preferences.menuBarMetric) {
+                                    ForEach(MenuBarMetricStyle.allCases) { style in
+                                        Text(style.rawValue).tag(style)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .controlSize(.small)
+                            }
+                            .padding(.vertical, 8)
+                        }
                     }
-                    .padding(12)
+                    .padding(.horizontal, 12)
                     .liquidGlassCard(isDark: theme.isDark, cornerRadius: 11)
                 }
             }
@@ -974,25 +1023,8 @@ struct PulseDiskMainView: View {
                         theme: theme
                     )
 
-                    // Center Folder Browse Outline Button + Clean Flame Orange START / STOP Circle
-                    VStack(spacing: 12) {
-                        Button {
-                            viewModel.chooseBenchmarkFolder()
-                        } label: {
-                            Image(systemName: "folder")
-                                .font(.system(size: 13.5, weight: .regular))
-                                .foregroundColor(theme.primaryText.opacity(0.80))
-                                .frame(width: 30, height: 30)
-                                .background(
-                                    Circle()
-                                        .fill(theme.subtleTrackFill)
-                                        .overlay(Circle().strokeBorder(theme.flatCardBorder, lineWidth: 1))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .pointingHandCursor()
-                        .help("Choose Custom Target Folder for Benchmark")
-
+                    // Center Clean Flame Orange START / STOP Circle (Redundant Folder Button Removed!)
+                    VStack(spacing: 10) {
                         Button {
                             if viewModel.isBenchmarkRunning {
                                 viewModel.stopSpeedBenchmark()
@@ -1084,17 +1116,29 @@ struct PulseDiskMainView: View {
                                 Text(shortLabel)
                                     .font(.system(size: 11.5, weight: active ? .semibold : .regular, design: .monospaced))
                                     .foregroundColor(active ? .white : theme.secondaryText)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(active ? theme.signalMint : Color.clear))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5.5)
+                                    .background(
+                                        Capsule().fill(
+                                            active
+                                                ? AnyShapeStyle(
+                                                    LinearGradient(
+                                                        colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.54, blue: 0.14)],
+                                                        startPoint: .leading,
+                                                        endPoint: .trailing
+                                                    )
+                                                )
+                                                : AnyShapeStyle(Color.clear)
+                                        )
+                                    )
                             }
                             .buttonStyle(.plain)
                             .disabled(viewModel.isBenchmarkRunning)
                             .pointingHandCursor()
                         }
                     }
-                    .padding(2.5)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(theme.subtleTrackFill))
+                    .padding(3)
+                    .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
                 }
 
                 Divider().overlay(theme.hairline)
@@ -1370,38 +1414,48 @@ struct PulseDiskMainView: View {
     @ViewBuilder
     private func smartDetailsSection(theme: StudioTheme) -> some View {
         if let drive = viewModel.selectedDrive {
-            HStack(spacing: 8) {
-                Button {
+            // Full-Width Liquid Glass Action Pill Bar (Matches Image 2 + Image 5 Reference!)
+            HStack(spacing: 6) {
+                LiquidGlassPillButton(
+                    title: "Log Snapshot",
+                    icon: "camera",
+                    isPrimary: true,
+                    theme: theme
+                ) {
                     viewModel.logManualSnapshot()
-                } label: {
-                    Label("Log Snapshot", systemImage: "camera")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(theme.signalMint)
 
-                Button {
+                Rectangle()
+                    .fill(theme.hairline)
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 2)
+
+                LiquidGlassPillButton(
+                    title: "Decode smartctl",
+                    icon: "doc.text.magnifyingglass",
+                    theme: theme
+                ) {
                     viewModel.isShowingSmartctlSheet = true
-                } label: {
-                    Label("Decode smartctl…", systemImage: "doc.text.magnifyingglass")
                 }
-                .buttonStyle(.bordered)
 
-                Button {
+                LiquidGlassPillButton(
+                    title: "Copy 2x PNG",
+                    icon: "photo",
+                    theme: theme
+                ) {
                     viewModel.copyHealthCardPNGToClipboard()
-                } label: {
-                    Label("Copy 2x PNG", systemImage: "photo")
                 }
-                .buttonStyle(.bordered)
 
-                Button {
+                LiquidGlassPillButton(
+                    title: "Export .md",
+                    icon: "square.and.arrow.up",
+                    theme: theme
+                ) {
                     viewModel.exportDiagnosticReportToDisk()
-                } label: {
-                    Label("Export .md", systemImage: "square.and.arrow.up")
                 }
-                .buttonStyle(.bordered)
-
-                Spacer()
             }
+            .padding(5)
+            .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
 
             // S.M.A.R.T. Attributes Grouped Card
             VStack(alignment: .leading, spacing: 8) {

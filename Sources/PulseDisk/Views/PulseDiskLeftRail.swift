@@ -89,19 +89,8 @@ struct PulseDiskLeftRail: View {
 
             Spacer(minLength: 8)
 
-            // Clean Footer (Matches Image 2 + Settings Shortcut)
-            VStack(alignment: .leading, spacing: 8) {
-                AppleMusicRailRow(
-                    title: "Settings",
-                    icon: "slider.horizontal.3",
-                    iconColor: theme.secondaryText,
-                    shortcut: "⌘,",
-                    theme: theme
-                ) {
-                    viewModel.openSettings(tab: .generalAndWidget)
-                }
-                .padding(.horizontal, 10)
-
+            // Clean Footer with Subtle Outline Gear Icon (Matches Image 3)
+            HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(viewModel.runtime?.chipBrand ?? "Apple Silicon") · read-only monitoring")
                         .font(.system(size: 11, weight: .regular))
@@ -111,8 +100,27 @@ struct PulseDiskLeftRail: View {
                         .font(.system(size: 11, weight: .regular))
                         .foregroundColor(theme.secondaryText.opacity(0.80))
                 }
-                .padding(.horizontal, 14)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    viewModel.openSettings(tab: .generalAndWidget)
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundColor(theme.secondaryText)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            Circle()
+                                .fill(theme.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+                        )
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help("Settings & About (⌘,)")
             }
+            .padding(.horizontal, 14)
             .padding(.bottom, 14)
         }
         .frame(width: 216)

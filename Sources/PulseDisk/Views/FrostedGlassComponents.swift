@@ -673,25 +673,135 @@ struct DiskSpeedometerGauge: View {
                     .foregroundColor(theme.secondaryText)
                     .offset(y: -34)
 
-                // Clean Digital Readout Pill ("2020.1 / MB/s")
+                // Clean Direct Digital Readout (Zero Grey Box Clipping Ticks!)
                 VStack(spacing: 1) {
                     Text(valueMBps > 0 ? String(format: "%.1f", valueMBps) : "0.0")
-                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
                         .foregroundColor(valueMBps > 0 ? theme.primaryText : theme.secondaryText)
                         .monospacedDigit()
                     Text("MB/s")
                         .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                         .foregroundColor(theme.secondaryText)
                 }
-                .frame(width: 88, height: 40)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(theme.subtleTrackFill)
-                )
-                .offset(y: 42)
+                .offset(y: 44)
             }
             .frame(width: 186, height: 186)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Liquid Glass Toggle Switch (macOS 26 Glass Pill Aesthetic)
+
+struct LiquidGlassToggle: View {
+    @Binding var isOn: Bool
+    let theme: StudioTheme
+
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
+                isOn.toggle()
+            }
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(
+                        isOn
+                            ? LinearGradient(
+                                colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.56, blue: 0.14)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            : LinearGradient(
+                                colors: [
+                                    theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.09),
+                                    theme.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.06)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(
+                                Color.white.opacity(isOn ? 0.35 : (theme.isDark ? 0.16 : 0.65)),
+                                lineWidth: 1
+                            )
+                    )
+                    .frame(width: 40, height: 23)
+
+                // Specular Liquid Glass Thumb
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white, Color(white: 0.94)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 22, height: 18)
+                    .shadow(color: Color.black.opacity(0.18), radius: 2.5, y: 1)
+                    .padding(.horizontal, 2.5)
+            }
+        }
+        .buttonStyle(.plain)
+        .pointingHandCursor()
+    }
+}
+
+// MARK: - Liquid Glass Pill Action Button (Image 5 Toolbar Language)
+
+struct LiquidGlassPillButton: View {
+    let title: String
+    let icon: String
+    var isPrimary: Bool = false
+    let theme: StudioTheme
+    let action: () -> Void
+
+    @StateObject private var hoverBox = HoverFlagBox()
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                Text(title)
+                    .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundColor(isPrimary ? .white : theme.primaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6.5)
+            .frame(maxWidth: .infinity)
+            .background(
+                Capsule().fill(
+                    isPrimary
+                        ? AnyShapeStyle(
+                            LinearGradient(
+                                colors: [Color(red: 0.90, green: 0.28, blue: 0.11), Color(red: 0.97, green: 0.54, blue: 0.14)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        : AnyShapeStyle(
+                            hoverBox.isHovered
+                                ? (theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                                : (theme.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+                        )
+                )
+            )
+            .overlay(
+                Capsule().strokeBorder(
+                    isPrimary
+                        ? Color.white.opacity(0.28)
+                        : Color.white.opacity(theme.isDark ? 0.12 : 0.70),
+                    lineWidth: 1
+                )
+            )
+            .shadow(color: isPrimary ? theme.signalMint.opacity(0.28) : .clear, radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .onHover { hoverBox.isHovered = $0 }
+        .pointingHandCursor()
     }
 }

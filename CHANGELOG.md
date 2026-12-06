@@ -2,6 +2,11 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.16] - 2026-12-06
+
+### Added & Changed
+- **Wide GitHub Social Banner & Updated `README.md`**: Added `assets/pulsedisk-banner.png` (`1280 × 640`, deep Plum gradient backdrop featuring the current Orange/Plum/Blush 2-stack NAND icon) and `assets/pulsedisk-icon.png` (`512 × 512`), embedded the banner at the top of `README.md`, and refreshed documentation to reflect the 3-Zone Frosted Atelier UI, native macOS 26 Liquid Glass controls, `Will It Work?` / `How Fast?` speed test panels, and live external drive detection.
+
 ## [1.2.15] - 2026-12-06
 
 ### Changed

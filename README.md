@@ -1,24 +1,28 @@
+<p align="center">
+  <img src="assets/pulsedisk-banner.png" alt="PulseDisk — Native macOS SSD Health, Lifespan & Speed Utility" width="100%" />
+</p>
+
 # PulseDisk
 
 **A 100% Free, Self-Contained Native macOS SSD S.M.A.R.T. Diagnostic, Lifespan Trajectory & Disk Speed Benchmark Utility — Purpose-Built for Apple Silicon M-Series Macs (`M1` · `M2` · `M3` · `M4` · `M5`).**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-2ea44f)](#license--open-source-compliance)
-[![Platform: macOS 13.0+](https://img.shields.io/badge/macOS-13.0%2B%20(Ventura%20%E2%86%92%2027%2B)-0A84FF)](#apple-silicon-m-series-compatibility)
-[![Architecture: Apple Silicon arm64](https://img.shields.io/badge/Apple%20Silicon-M1%20%E2%80%93%20M5%20(arm64)-111111)](#apple-silicon-m-series-compatibility)
+[![Platform: macOS 13.0+](https://img.shields.io/badge/macOS-13.0%2B%20(Liquid%20Glass%20on%20macOS%2026%2B)-EC5A1E)](#apple-silicon-m-series-compatibility)
+[![Architecture: Apple Silicon arm64](https://img.shields.io/badge/Apple%20Silicon-M1%20%E2%80%93%20M5%20(arm64)-4B2446)](#apple-silicon-m-series-compatibility)
 [![Price: 100% Free Forever](https://img.shields.io/badge/Price-100%25%20Free%20Forever-21C978)](#what-pulsedisk-is)
 
 ---
 
 ## What PulseDisk Is
 
-**PulseDisk** is a local-first, native **Swift + SwiftUI + AppKit + Swift Charts** storage health and performance utility built specifically for Apple Silicon Macs in a clean **2-Pane Precision Instrument Deck** (`Auto` / `Light` / `Dark`).
+**PulseDisk** is a local-first, native **Swift + SwiftUI + AppKit** storage health and performance utility built specifically for Apple Silicon Macs in a clean **3-Zone Frosted Atelier** interface (`Auto` / `Light` / `Dark`) with **native macOS 26+ Liquid Glass controls** and automatic macOS 13–15 fallbacks.
 
 macOS Disk Utility only exposes a binary `SMART Status: Verified` label — hiding your SSD's actual **flash wear percentage**, **lifetime terabytes written (TBW)**, **spare NAND block reserves**, **composite temperature**, **daily write rate (`GB/day`)**, and **sustained uncached Read/Write throughput (`MB/s`)**.
 
 PulseDisk presents all of this telemetry in plain English **out of the box with zero external installs required**, combining:
 1. **Embedded `smartmontools 7.5` (`smartctl` + `drivedb.h`)** — compiled natively for `arm64` (`minos 13.0`) and bundled inside `PulseDisk.app/Contents/Resources/` for internal NVMe, Thunderbolt PCIe, and cooperative external USB-NVMe/SATA enclosures.
 2. **Native Apple `IOKit` S.M.A.R.T. & Kernel Collectors** — direct user-space access to Apple's public `<IOKit/storage/nvme/NVMeSMARTLibExternal.h>` (`IONVMeSMARTInterface`), `IOBlockStorageDriver` boot I/O counters, Darwin `sysctl` (`kern.boottime`, `hw.memsize`, `vm.swapusage`), and `libproc` (`proc_pid_rusage`) per-process disk write accounting.
-3. **On-Demand Uncached Read/Write Speed Benchmark (`F_NOCACHE`)** — user-initiated sequential and 4K random disk throughput benchmarking with dual sweeping speedometer dials, thermal tracking, workload readiness checkmarks, and guaranteed atomic temp-file cleanup.
+3. **On-Demand Uncached Read/Write Speed Benchmark** — user-initiated sequential and 4K random disk throughput benchmarking with dual sweeping speedometer dials, a 14-format **`Will It Work?`** codec matrix, a **`How Fast?`** max-FPS right panel, multi-run **Test Results Table**, thermal tracking, and guaranteed atomic temp-file cleanup.
 
 > **100% Free Forever:** No trial limits, no Pro paywalls, no watermarks, no ads, and **zero network or telemetry calls**.
 
@@ -33,8 +37,8 @@ PulseDisk presents all of this telemetry in plain English **out of the box with 
 - **APFS Free-Space Write-Amplification Guard:** Warns when free space drops below `15%`, helping reduce unnecessary NAND block erasures.
 
 ### 2. Uncached Disk Read & Write Speed Benchmark (`⌘2`)
-- **True Hardware Speed (`F_NOCACHE`):** Bypasses macOS unified RAM buffer cache using an isolated ordinary temporary file in `Caches` (or any external SSD folder you pick) to measure real **Sequential Write (`MB/s`)**, **Sequential Read (`MB/s`)**, and **4K Random Read/Write (`MB/s`)**.
-- **Real-World Workload Readiness Matrix:** Instantly verifies throughput readiness for `4K60 ProRes 422 HQ`, `8K RAW 60fps Video`, `Xcode & Docker Parallel Builds`, and `70B Local LLM Weights`.
+- **True Hardware Speed:** Bypasses macOS unified RAM buffer cache using an isolated ordinary temporary file in `Caches` (or any external SSD folder you pick) to measure real **Sequential Write (`MB/s`)**, **Sequential Read (`MB/s`)**, and **4K Random Read/Write (`MB/s`)**.
+- **`Will It Work?` Matrix & `How Fast?` Right Panel:** Instantly checks 14 video formats (`NTSC/PAL` → `12K DCI 60`) across `RAW (5:1)`, `ProRes 422 HQ`, and `H.265`, shows estimated max FPS in the right sidebar, and logs runs in the **Test Results Table**.
 - **SSD-Safe by Design:** Runs **only** when you click `START`, shows transparent TBW wear cost (`< 0.001%` for 1 GB), monitors NAND temperature during the run, and automatically deletes the temp file on completion, Stop, or Quit.
 
 ### 3. Inline-Expandable S.M.A.R.T. Telemetry Table (`⌘3`)
@@ -46,8 +50,8 @@ PulseDisk presents all of this telemetry in plain English **out of the box with 
 
 ### 5. Opt-In Mac Top Bar Widget (*Disabled by Default*) & Redacted Reports
 - **Clean Default:** On first launch, PulseDisk adds nothing to your macOS menu bar and leaves zero background footprint when closed.
-- **Opt-In Stacked Top Bar Widget:** Enable anytime in **Settings (`⌘,`)** for a crisp 2-line stacked menu-bar readout (`SSD / 100%`, `SSD / 56%`, `NAND / 35°C`, `WRITE / 18G/d`, or `Dual: SSD + Temp`) with in-popover **`Health | Lifespan | Speed`** tabs pinned to live internal SSD hardware telemetry.
-- **Privacy-Safe Exports:** Copy a `2x` Retina PNG Health Card (`⌘C`) or export a Markdown report (`⌘E`) with **hardware serial numbers redacted by default (`••••••••XXXX`)**.
+- **Opt-In Stacked Top Bar Widget:** Enable anytime in **Settings (`⌘,`)** or the Right Sidebar for a crisp 2-line stacked menu-bar readout (`SSD / 100%`, `SSD / 56%`, `NAND / 35°C`, `WRITE / 18G/d`, or `Dual: SSD + Temp`) with an adaptive Dark & Light popover (`Health | Lifespan | Speed`) pinned to live internal SSD hardware telemetry.
+- **Privacy-Safe Exports:** Copy a `2x` Retina PNG Health Card (`⌘C`) or export a Markdown report (`⌘E`) with zero hardware serial numbers exposed in the UI or exported cards.
 
 ---
 

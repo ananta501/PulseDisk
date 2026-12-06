@@ -61,6 +61,7 @@ struct PulseDiskSettingsAndAboutSheet: View {
             }
         }
         .frame(width: 670, height: 530)
+        .background(LiquidGlassBackdrop(isDark: theme.isDark))
     }
 
     // MARK: - Tab 1: General, Thresholds & Mac Top Bar Shortcut Widget (Disabled by Default)

@@ -91,8 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.minSize = NSSize(width: 1020, height: 660)
-        window.setFrameAutosaveName("PulseDiskMainWindowV2")
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.minSize = NSSize(width: 1040, height: 680)
+        window.setFrameAutosaveName("PulseDiskMainWindowV3")
         syncWindowAppearance()
     }
 

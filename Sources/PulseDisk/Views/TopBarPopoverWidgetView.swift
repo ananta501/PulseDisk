@@ -247,7 +247,12 @@ struct TopBarPopoverWidgetView: View {
         }
         .padding(14)
         .frame(width: 312)
-        .background(Color(red: 0.11, green: 0.115, blue: 0.13))
+        .background(
+            ZStack {
+                VisualEffectSurface(material: .popover, blendingMode: .behindWindow)
+                Color(red: 0.08, green: 0.10, blue: 0.12).opacity(0.55)
+            }
+        )
         .preferredColorScheme(.dark)
     }
 

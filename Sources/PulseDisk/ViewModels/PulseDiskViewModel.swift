@@ -332,6 +332,12 @@ final class PulseDiskViewModel: ObservableObject {
         benchmarkPhase = .cleaningUp
     }
 
+    func clearBenchmarkHistory() {
+        benchmarkHistory.removeAll()
+        lastBenchmarkResult = nil
+        presentToast("Cleared benchmark results table")
+    }
+
     // MARK: - Pasted smartctl Decoder & Reports
 
     func decodePastedSmartctlReport() {

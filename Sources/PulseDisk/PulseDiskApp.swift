@@ -157,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             )
             self.statusPopover = pop
+            syncWindowAppearance()
         }
 
         let primary = vm.primaryHardwareDrive
@@ -191,6 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if pop.isShown {
             pop.performClose(button)
         } else {
+            viewModel?.refreshSystemAppearance()
+            syncWindowAppearance()
             pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             pop.contentViewController?.view.window?.makeKey()
         }
@@ -240,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }()
         mainWindow?.appearance = targetAppearance
+        statusPopover?.appearance = targetAppearance
     }
 }
 

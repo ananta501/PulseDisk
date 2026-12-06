@@ -2,6 +2,11 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.6] - 2026-12-06
+
+### Changed
+- **System-Wide Adaptive Mac Top Bar Popover (Dark & Light)**: Updated `TopBarPopoverWidgetView` and `NSPopover` appearance syncing so the Mac Top Bar dropdown adapts seamlessly to macOS Light and Dark mode (and respects PulseDisk's Auto / Light / Dark theme picker).
+
 ## [1.2.5] - 2026-12-06
 
 ### Changed & Added

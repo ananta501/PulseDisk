@@ -99,7 +99,7 @@ enum TopBarStatusRenderer {
     }
 }
 
-// MARK: - Interactive Mac Top Bar Popover Widget (In-Place Tab Switching!)
+// MARK: - Adaptive Dark & Light Interactive Mac Top Bar Popover Widget
 
 private enum PopoverWidgetTab: String, CaseIterable, Identifiable {
     case health = "Health"
@@ -119,12 +119,12 @@ struct TopBarPopoverWidgetView: View {
     @StateObject private var tabBox = PopoverTabBox()
 
     var body: some View {
-        let theme = StudioTheme(isDark: true)
+        let theme = StudioTheme(isDark: viewModel.effectiveIsDark)
         let drive = viewModel.primaryHardwareDrive
         let proj = viewModel.primaryHardwareProjection
 
         VStack(spacing: 12) {
-            // Header: Stacked-NAND Pulse Logo · Title · Open App & Settings
+            // Header: Centered Square 3-NAND Logo · Title · Open App & Settings
             HStack {
                 PulseDiskLogoMark(size: 20)
 
@@ -132,7 +132,7 @@ struct TopBarPopoverWidgetView: View {
 
                 Text("PulseDisk SSD")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.95))
+                    .foregroundColor(theme.primaryText)
 
                 Spacer()
 
@@ -145,7 +145,7 @@ struct TopBarPopoverWidgetView: View {
                     } label: {
                         Image(systemName: "macwindow")
                             .font(.system(size: 12.5, weight: .medium))
-                            .foregroundColor(.white.opacity(0.76))
+                            .foregroundColor(theme.primaryText.opacity(0.76))
                     }
                     .buttonStyle(.plain)
                     .pointingHandCursor()
@@ -171,7 +171,7 @@ struct TopBarPopoverWidgetView: View {
             }
             .padding(.top, 2)
 
-            // In-Place Segmented Switcher (Never Closes Popover Unexpectedly!)
+            // In-Place Segmented Switcher (Adaptive Dark & Light)
             HStack(spacing: 2) {
                 ForEach(PopoverWidgetTab.allCases) { tab in
                     let active = (tabBox.selectedTab == tab)
@@ -180,12 +180,12 @@ struct TopBarPopoverWidgetView: View {
                     } label: {
                         Text(tab.rawValue)
                             .font(.system(size: 11, weight: active ? .semibold : .medium))
-                            .foregroundColor(active ? .white : .white.opacity(0.68))
+                            .foregroundColor(active ? theme.primaryText : theme.secondaryText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 5)
                             .background(
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(active ? Color.white.opacity(0.22) : Color.clear)
+                                    .fill(active ? theme.activeSegmentFill : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)
@@ -193,7 +193,7 @@ struct TopBarPopoverWidgetView: View {
                 }
             }
             .padding(2.5)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.subtleTrackFill))
 
             if let drive {
                 switch tabBox.selectedTab {
@@ -206,7 +206,7 @@ struct TopBarPopoverWidgetView: View {
                 }
             }
 
-            Divider().overlay(Color.white.opacity(0.10))
+            Divider().overlay(theme.hairline)
 
             HStack {
                 Button {
@@ -214,7 +214,7 @@ struct TopBarPopoverWidgetView: View {
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(.white.opacity(0.72))
+                        .foregroundColor(theme.secondaryText)
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
@@ -227,12 +227,12 @@ struct TopBarPopoverWidgetView: View {
                 } label: {
                     Text("Hide Icon")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(.white.opacity(0.55))
+                        .foregroundColor(theme.secondaryText)
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
 
-                Text("·").foregroundColor(.white.opacity(0.3))
+                Text("·").foregroundColor(theme.secondaryText.opacity(0.45))
 
                 Button {
                     NSApp.terminate(nil)
@@ -250,31 +250,33 @@ struct TopBarPopoverWidgetView: View {
         .background(
             ZStack {
                 VisualEffectSurface(material: .popover, blendingMode: .behindWindow)
-                Color(red: 0.08, green: 0.10, blue: 0.12).opacity(0.55)
+                theme.isDark
+                    ? Color(red: 0.08, green: 0.10, blue: 0.12).opacity(0.42)
+                    : Color.white.opacity(0.45)
             }
         )
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(viewModel.effectiveColorScheme)
     }
 
     private func popoverHealthSection(drive: DriveSnapshot, theme: StudioTheme) -> some View {
         let usedPct = max(0, min(100, Int((100.0 - drive.freeSpacePercent).rounded())))
         return VStack(spacing: 10) {
             VStack(spacing: 9) {
-                popoverBarRow(label: "Health", percent: drive.overallHealthRating, barColor: theme.tierColor(drive.overallHealthTier))
-                popoverBarRow(label: "Life left", percent: drive.ssdLifetimeLeftPercent ?? drive.overallHealthRating, barColor: theme.emeraldOk)
-                popoverBarRow(label: "SSD used", percent: usedPct, barColor: usedPct >= 85 ? theme.amberWarn : theme.systemBlueAccent)
+                popoverBarRow(label: "Health", percent: drive.overallHealthRating, barColor: theme.tierColor(drive.overallHealthTier), theme: theme)
+                popoverBarRow(label: "Life left", percent: drive.ssdLifetimeLeftPercent ?? drive.overallHealthRating, barColor: theme.emeraldOk, theme: theme)
+                popoverBarRow(label: "SSD used", percent: usedPct, barColor: usedPct >= 85 ? theme.amberWarn : theme.systemBlueAccent, theme: theme)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
 
             VStack(spacing: 7) {
-                telemetryValueRow("Drive Model", value: drive.model)
-                telemetryValueRow("SMART Status", value: drive.overallHealthTier.displayTitle, valueColor: theme.tierColor(drive.overallHealthTier))
-                telemetryValueRow("NAND / Drive Temp", value: drive.temperatureCelsius.map { "\($0) °C" } ?? "N/A")
-                telemetryValueRow("Available Spare", value: drive.availableSparePercent.map { "\($0)%" } ?? "N/A")
-                telemetryValueRow("Free Headroom", value: "\(StorageFormatter.bytes(drive.availableCapacityBytes)) (\(String(format: "%.0f%%", drive.freeSpacePercent)))")
+                telemetryValueRow("Drive Model", value: drive.model, theme: theme)
+                telemetryValueRow("SMART Status", value: drive.overallHealthTier.displayTitle, valueColor: theme.tierColor(drive.overallHealthTier), theme: theme)
+                telemetryValueRow("NAND / Drive Temp", value: drive.temperatureCelsius.map { "\($0) °C" } ?? "N/A", theme: theme)
+                telemetryValueRow("Available Spare", value: drive.availableSparePercent.map { "\($0)%" } ?? "N/A", theme: theme)
+                telemetryValueRow("Free Headroom", value: "\(StorageFormatter.bytes(drive.availableCapacityBytes)) (\(String(format: "%.0f%%", drive.freeSpacePercent)))", theme: theme)
                 if let rt = viewModel.runtime {
-                    telemetryValueRow("Unified RAM Swap", value: StorageFormatter.bytes(rt.swapUsedBytes))
+                    telemetryValueRow("Unified RAM Swap", value: StorageFormatter.bytes(rt.swapUsedBytes), theme: theme)
                 }
             }
             .padding(.horizontal, 4)
@@ -288,23 +290,23 @@ struct TopBarPopoverWidgetView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("ESTIMATED REMAINING LIFESPAN")
                         .font(.system(size: 9.5, weight: .bold))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(theme.sectionHeaderText)
                     Text(StorageFormatter.years(primaryYrs))
                         .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundColor(theme.emeraldOk)
+                        .foregroundColor(theme.signalMint)
                     Text("At \(StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay)) · \(StorageFormatter.bytes(proj.annualProjectedWriteBytes))/yr")
                         .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.72))
+                        .foregroundColor(theme.secondaryText)
                 }
                 .padding(11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
 
                 VStack(spacing: 7) {
-                    telemetryValueRow("Total Written (TBW)", value: drive.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? StorageFormatter.bytes(drive.bootBytesWritten))
-                    telemetryValueRow("Daily Write Pace", value: StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay))
-                    telemetryValueRow("100% Rated Horizon", value: StorageFormatter.years(primaryYrs))
-                    telemetryValueRow("Extended Flash Ceiling", value: StorageFormatter.years(proj.enduranceCeilingRemainingYears))
+                    telemetryValueRow("Total Written (TBW)", value: drive.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? StorageFormatter.bytes(drive.bootBytesWritten), theme: theme)
+                    telemetryValueRow("Daily Write Pace", value: StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay), theme: theme)
+                    telemetryValueRow("100% Rated Horizon", value: StorageFormatter.years(primaryYrs), theme: theme)
+                    telemetryValueRow("Extended Flash Ceiling", value: StorageFormatter.years(proj.enduranceCeilingRemainingYears), theme: theme)
                 }
                 .padding(.horizontal, 4)
             }
@@ -321,7 +323,7 @@ struct TopBarPopoverWidgetView: View {
                     .foregroundColor(theme.signalMint)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.signalMint.opacity(0.14)))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.signalMint.opacity(theme.isDark ? 0.16 : 0.12)))
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
@@ -332,21 +334,21 @@ struct TopBarPopoverWidgetView: View {
         VStack(spacing: 10) {
             if let res = viewModel.lastBenchmarkResult {
                 VStack(spacing: 7) {
-                    telemetryValueRow("Sequential Write", value: String(format: "%.0f MB/s", res.sequentialWriteMBps), valueColor: theme.emeraldOk)
-                    telemetryValueRow("Sequential Read", value: String(format: "%.0f MB/s", res.sequentialReadMBps), valueColor: theme.systemBlueAccent)
-                    telemetryValueRow("4K Random Write", value: String(format: "%.1f MB/s", res.random4KWriteMBps))
-                    telemetryValueRow("4K Random Read", value: String(format: "%.1f MB/s", res.random4KReadMBps))
-                    telemetryValueRow("Target Volume", value: res.targetVolumeName)
+                    telemetryValueRow("Sequential Write", value: String(format: "%.1f MB/s", res.sequentialWriteMBps), valueColor: theme.signalMint, theme: theme)
+                    telemetryValueRow("Sequential Read", value: String(format: "%.1f MB/s", res.sequentialReadMBps), valueColor: theme.systemBlueAccent, theme: theme)
+                    telemetryValueRow("4K Random Write", value: String(format: "%.1f MB/s", res.random4KWriteMBps), theme: theme)
+                    telemetryValueRow("4K Random Read", value: String(format: "%.1f MB/s", res.random4KReadMBps), theme: theme)
+                    telemetryValueRow("Target Volume", value: res.targetVolumeName, theme: theme)
                 }
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
             } else {
                 Text("No disk speed test has been run in this session yet. Passive monitoring never writes to your SSD.")
                     .font(.system(size: 11.5))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(theme.secondaryText)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
             }
 
             Button {
@@ -356,28 +358,37 @@ struct TopBarPopoverWidgetView: View {
                     viewModel.onPresentMainWindowRequested?()
                 }
             } label: {
-                Text("Open Speed Test & Results Table →")
+                Text("Open Speed Test & How Fast? →")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Color(red: 0.04, green: 0.14, blue: 0.09))
+                    .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6.5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.signalMint))
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(red: 0.04, green: 0.60, blue: 0.45), Color(red: 0.10, green: 0.78, blue: 0.56)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    )
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
         }
     }
 
-    private func popoverBarRow(label: String, percent: Int, barColor: Color) -> some View {
+    private func popoverBarRow(label: String, percent: Int, barColor: Color, theme: StudioTheme) -> some View {
         HStack(spacing: 10) {
             Text(label)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.white.opacity(0.92))
+                .foregroundColor(theme.primaryText)
                 .frame(width: 68, alignment: .leading)
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.14))
+                    Capsule().fill(theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
                     Capsule()
                         .fill(barColor)
                         .frame(width: max(6, geo.size.width * CGFloat(max(0, min(100, percent))) / 100.0))
@@ -387,21 +398,21 @@ struct TopBarPopoverWidgetView: View {
 
             Text("\(percent)%")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.95))
+                .foregroundColor(theme.primaryText)
                 .frame(width: 40, alignment: .trailing)
         }
         .frame(height: 18)
     }
 
-    private func telemetryValueRow(_ label: String, value: String, valueColor: Color = .white.opacity(0.95)) -> some View {
+    private func telemetryValueRow(_ label: String, value: String, valueColor: Color? = nil, theme: StudioTheme) -> some View {
         HStack {
             Text(label)
                 .font(.system(size: 11.5, weight: .regular))
-                .foregroundColor(.white.opacity(0.68))
+                .foregroundColor(theme.secondaryText)
             Spacer()
             Text(value)
                 .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                .foregroundColor(valueColor)
+                .foregroundColor(valueColor ?? theme.primaryText)
                 .lineLimit(1)
         }
     }

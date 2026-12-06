@@ -2,6 +2,12 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.2.12] - 2026-12-06
+
+### Fixed & Changed
+- **Unlocked Real Native macOS 26/27 Liquid Glass Rendering**: Fixed `scripts/build_app.sh` to link `PulseDisk` with `-platform_version macos 13.0 <SDK>` (`minos 13.0` + `sdk 27.2`) instead of stamping `sdk 13.0`. This lifts macOS 26/27 out of Ventura legacy compatibility mode so native `Toggle(.switch)` refractive magnifying-glass lenses, `Picker(.segmented)` sliding glass lenses, `Slider` glass thumbs, and `.buttonStyle(.glass)` / `.glassProminent` pills render natively on macOS 26+ while keeping full `minos 13.0` fallbacks on macOS 13–15.
+- **Plain-English Benchmark Label**: Replaced `F_NOCACHE` under the `START` button with `Direct SSD I/O` and added a hover tooltip explaining RAM-cache bypass.
+
 ## [1.2.11] - 2026-12-06
 
 ### Changed

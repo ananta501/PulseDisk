@@ -44,6 +44,7 @@ APP_BIN="${ROOT_DIR}/PulseDisk.app/Contents/MacOS/PulseDisk"
 lipo -archs "${APP_BIN}" | grep -q "arm64"
 lipo -archs "${BUNDLED_SMARTCTL}" | grep -q "arm64"
 vtool -show-build "${APP_BIN}" | grep -q "minos 13.0"
+vtool -show-build "${APP_BIN}" | grep -qE "sdk 2[6-9]\."
 vtool -show-build "${BUNDLED_SMARTCTL}" | grep -q "minos 13.0"
 if otool -L "${APP_BIN}" "${BUNDLED_SMARTCTL}" | grep -E "/opt/homebrew|/usr/local"; then
     echo "FAIL: Non-system Homebrew/usr-local dylib linked!"

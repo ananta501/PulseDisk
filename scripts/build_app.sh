@@ -9,11 +9,13 @@ IFS='.' read -r V_MAJ V_MIN V_PAT <<< "${VERSION}"
 BUNDLE_BUILD=$((V_MAJ * 10000 + V_MIN * 100 + V_PAT))
 APP_BUNDLE="${ROOT_DIR}/${APP_NAME}.app"
 
-echo "==> Building ${APP_NAME} v${VERSION} (build ${BUNDLE_BUILD} · arm64-apple-macosx13.0 for M1–M5 Macs)..."
+SDK_VER="$(xcrun --show-sdk-version)"
+echo "==> Building ${APP_NAME} v${VERSION} (build ${BUNDLE_BUILD} · arm64 minos 13.0 · sdk ${SDK_VER} for M1–M5 & macOS 26+ Liquid Glass)..."
 swift build --disable-sandbox -c release \
     --arch arm64 \
     -Xcc -mmacosx-version-min=13.0 \
     -Xswiftc -target -Xswiftc arm64-apple-macosx13.0 \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "${SDK_VER}" \
     --product "${APP_NAME}"
 
 BIN_PATH="$(swift build --disable-sandbox -c release --arch arm64 --show-bin-path)/${APP_NAME}"

@@ -102,6 +102,8 @@ public struct AppPreferences: Codable, Equatable {
     public var enableTopBarWidget: Bool = false
     /// Disabled by default! User opts in from Settings (`⌘,`).
     public var enableHealthNotifications: Bool = false
+    /// Disabled by default (strictly zero network calls unless user opts in or clicks Check for Updates).
+    public var checkForUpdatesOnLaunch: Bool = false
     public var menuBarMetric: MenuBarMetricStyle = .stackedSSDHealth
     public var hideSerialNumbers: Bool = true
     public var freeSpaceWarningPercent: Double = 15.0
@@ -118,6 +120,7 @@ public struct AppPreferences: Codable, Equatable {
         themeMode = try c.decodeIfPresent(AppThemeMode.self, forKey: .themeMode) ?? .auto
         enableTopBarWidget = try c.decodeIfPresent(Bool.self, forKey: .enableTopBarWidget) ?? false
         enableHealthNotifications = try c.decodeIfPresent(Bool.self, forKey: .enableHealthNotifications) ?? false
+        checkForUpdatesOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdatesOnLaunch) ?? false
         menuBarMetric = try c.decodeIfPresent(MenuBarMetricStyle.self, forKey: .menuBarMetric) ?? .stackedSSDHealth
         hideSerialNumbers = try c.decodeIfPresent(Bool.self, forKey: .hideSerialNumbers) ?? true
         freeSpaceWarningPercent = try c.decodeIfPresent(Double.self, forKey: .freeSpaceWarningPercent) ?? 15.0

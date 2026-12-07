@@ -5,6 +5,15 @@ import PulseDiskCore
 struct PulseDiskSelfTest {
     private static var passed = 0
     private static var failed = 0
+    private static var skipped = 0
+    /// GitHub Actions (and most CI) set CI=true. CI runs in a virtual Mac with no real SSD,
+    /// so checks that need physical drive hardware are skipped there instead of failing.
+    private static let isCI = ProcessInfo.processInfo.environment["CI"] == "true"
+
+    private static func skip(_ message: String) {
+        skipped += 1
+        print("  [SKIP] \(message) (CI virtual Mac has no physical SSD)")
+    }
 
     private static func approx(_ a: Double?, _ b: Double, _ tol: Double) -> Bool {
         guard let a else { return false }
@@ -39,7 +48,7 @@ struct PulseDiskSelfTest {
         testLiveVolumeMapping()
         testLiveSpeedBenchmarkIfRequested()
 
-        print("\n==> Summary: \(passed) passed, \(failed) failed")
+        print("\n==> Summary: \(passed) passed, \(failed) failed\(skipped > 0 ? ", \(skipped) skipped (hardware)" : "")")
         if failed > 0 {
             exit(1)
         }
@@ -282,7 +291,11 @@ struct PulseDiskSelfTest {
         }
 
         let bundle = MacSystemTelemetryCollector.collectAllReadOnly()
-        expect(!bundle.drives.isEmpty, "Enumerates live internal Mac drive")
+        if isCI && bundle.drives.isEmpty {
+            skip("Enumerates live internal Mac drive")
+        } else {
+            expect(!bundle.drives.isEmpty, "Enumerates live internal Mac drive")
+        }
         expect(!bundle.runtime.chipBrand.isEmpty, "Detects Apple Silicon SoC (\(bundle.runtime.chipBrand), \(bundle.runtime.cpuCoreCount) cores)")
         expect(bundle.runtime.isArm64Native && !bundle.runtime.isRosettaTranslated, "Verifies native arm64 execution")
         expect(bundle.runtime.uptimeSeconds > 0, "Reads Darwin sysctl kern.boottime uptime (\(bundle.runtime.formattedUptime))")
@@ -597,6 +610,10 @@ struct PulseDiskSelfTest {
 
     private static func testLiveVolumeMapping() {
         print("\n-- Gate 13: Live Volume -> Physical Disk Mapping --")
+        if isCI {
+            skip("Live volume -> physical SSD mapping, free space and lifespan on real hardware")
+            return
+        }
         guard let rootDisk = MacSystemTelemetryCollector.physicalWholeDisk(forPath: "/") else {
             expect(false, "Maps / to a physical disk")
             return

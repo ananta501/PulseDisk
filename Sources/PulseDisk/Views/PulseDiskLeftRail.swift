@@ -185,11 +185,25 @@ struct PulseDiskLeftRail: View {
                     }
                     .frame(height: 4.5)
 
-                    HStack {
+                    HStack(spacing: 6) {
                         Text(drive.hasKnownFreeSpace ? "\(freePctInt)% free" : "not mounted")
                         Spacer()
                         if !tempText.isEmpty {
                             Text(tempText)
+                        }
+                        if !drive.isInternal, drive.mountPath != nil {
+                            Button {
+                                viewModel.safelyEjectExternalDrive(drive)
+                            } label: {
+                                Image(systemName: "eject.fill")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundColor(selected ? Color.white.opacity(0.92) : theme.secondaryText)
+                                    .padding(3)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                            .help("Safely eject \(drive.volumeName)")
                         }
                     }
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))

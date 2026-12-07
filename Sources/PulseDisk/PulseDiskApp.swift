@@ -162,7 +162,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try? await Task.sleep(nanoseconds: 550_000_000)
             capture("04-activity.png")
 
-            // 5. Mac Top Bar Widget + Popover Showcase (2x Retina via SwiftUI ImageRenderer)
+            // 5. Dark Mode Health preview
+            let prevTheme = vm.preferences.themeMode
+            vm.preferences.themeMode = .dark
+            vm.activeSection = .health
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            capture("06-dark-mode.png")
+            vm.preferences.themeMode = prevTheme
+
+            // 6. Mac Top Bar Widget + Popover Showcase (2x Retina via SwiftUI ImageRenderer)
             if #available(macOS 13.0, *) {
                 let widgetShowcase = TopBarWidgetShowcaseView(viewModel: vm)
                 let renderer = ImageRenderer(content: widgetShowcase)
@@ -373,6 +381,9 @@ struct PulseDiskApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button("About PulseDisk & Mac Compatibility…") {
                     viewModel.openSettings(tab: .aboutAndMacCheck)
+                }
+                Button("Check for Updates…") {
+                    viewModel.checkForUpdates(userInitiated: true)
                 }
             }
 

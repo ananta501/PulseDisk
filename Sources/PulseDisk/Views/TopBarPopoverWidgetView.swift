@@ -111,6 +111,7 @@ private enum PopoverWidgetTab: String, CaseIterable, Identifiable {
 
 private final class PopoverTabBox: ObservableObject {
     @Published var selectedTab: PopoverWidgetTab = .health
+    @Published var selectedDriveID: String? = nil
 }
 
 struct TopBarPopoverWidgetView: View {
@@ -120,8 +121,17 @@ struct TopBarPopoverWidgetView: View {
 
     var body: some View {
         let theme = StudioTheme(isDark: viewModel.effectiveIsDark)
-        let drive = viewModel.primaryHardwareDrive
-        let proj = viewModel.primaryHardwareProjection
+        let liveDrives = viewModel.drives.filter { $0.source != .smartctlPasted }
+        let drive = liveDrives.first(where: { $0.diskIdentity == tabBox.selectedDriveID }) ?? viewModel.primaryHardwareDrive
+        let proj: LifespanProjection? = drive.map { d in
+            LifespanProjector.project(
+                snapshot: d,
+                historyForDisk: viewModel.historySnapshots.filter { $0.diskIdentity == d.diskIdentity },
+                runtime: viewModel.runtime,
+                userOwnedDaysOverride: viewModel.preferences.useCustomOwnedDays ? viewModel.preferences.customOwnedDays : nil,
+                customDailyWriteGBOverride: viewModel.preferences.useScenarioWriteOverride ? viewModel.preferences.scenarioWriteGBPerDay : nil
+            )
+        } ?? viewModel.primaryHardwareProjection
 
         VStack(spacing: 12) {
             // Header: Centered Square 3-NAND Logo · Title · Open App & Settings
@@ -170,6 +180,56 @@ struct TopBarPopoverWidgetView: View {
                 }
             }
             .padding(.top, 2)
+
+            // Quick Drive Switcher (shown when 2+ live drives are connected)
+            if liveDrives.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(liveDrives.prefix(3)) { d in
+                        let isCurrent = d.diskIdentity == drive?.diskIdentity
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.14)) {
+                                tabBox.selectedDriveID = d.diskIdentity
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: d.isInternal ? "internaldrive" : "externaldrive")
+                                    .font(.system(size: 10, weight: .medium))
+                                Text(d.volumeName)
+                                    .font(.system(size: 11, weight: isCurrent ? .semibold : .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(isCurrent ? theme.signalMint : theme.secondaryText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule().fill(
+                                    isCurrent
+                                        ? theme.signalMint.opacity(theme.isDark ? 0.18 : 0.12)
+                                        : theme.subtleTrackFill
+                                )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
+                    }
+                    Spacer(minLength: 0)
+                    if let d = drive, !d.isInternal, d.mountPath != nil {
+                        Button {
+                            viewModel.safelyEjectExternalDrive(d)
+                            tabBox.selectedDriveID = nil
+                        } label: {
+                            Image(systemName: "eject.fill")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(theme.secondaryText)
+                                .padding(5)
+                                .background(Circle().fill(theme.subtleTrackFill))
+                        }
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
+                        .help("Safely eject \(d.volumeName)")
+                    }
+                }
+            }
 
             // Full-Width Native macOS 26 Liquid Glass Pill Tabs (Fallback on macOS 13–15)
             LiquidGlassToolbarGroup(isDark: theme.isDark, spacing: 6) {

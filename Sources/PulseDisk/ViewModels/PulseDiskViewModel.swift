@@ -77,6 +77,12 @@ final class PulseDiskViewModel: ObservableObject {
     @Published var pastedSmartctlText: String = ""
     @Published var showCalibrationControls: Bool = false
 
+    // Opt-In Update Checker & Launch at Login
+    @Published private(set) var availableUpdate: AvailableAppUpdate? = nil
+    @Published var isCheckingForUpdates: Bool = false
+    @Published var updateStatusMessage: String? = nil
+    @Published var launchAtLoginEnabled: Bool = false
+
     var onPresentMainWindowRequested: (() -> Void)?
     var onAppearanceChanged: (() -> Void)?
     var onMenuBarNeedsRefresh: (() -> Void)?
@@ -91,12 +97,81 @@ final class PulseDiskViewModel: ObservableObject {
 
     init() {
         self.preferences = AppPreferences.load()
+        self.launchAtLoginEnabled = LaunchAtLoginManager.isEnabled
         DiskSpeedBenchmarkService.cleanupStaleBenchmarkFiles()
         refreshSystemAppearance()
         self.historySnapshots = historyStore.loadSnapshots()
         refreshTelemetry(recordToHistory: true)
         startBackgroundRefreshTimer()
         observeVolumeMountEvents()
+        if preferences.checkForUpdatesOnLaunch {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                self?.checkForUpdates(userInitiated: false)
+            }
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        let actual = LaunchAtLoginManager.setEnabled(enabled)
+        launchAtLoginEnabled = actual
+        if enabled && !actual {
+            presentToast("Install PulseDisk.app in /Applications to enable Launch at Login")
+        } else {
+            presentToast(actual ? "PulseDisk will launch at login" : "Launch at login disabled")
+        }
+    }
+
+    func checkForUpdates(userInitiated: Bool) {
+        guard !isCheckingForUpdates else { return }
+        isCheckingForUpdates = true
+        if userInitiated {
+            updateStatusMessage = "Checking GitHub Releases…"
+        }
+        Task { @MainActor [weak self] in
+            let result = await UpdateCheckerService.checkLatestRelease()
+            guard let self else { return }
+            self.isCheckingForUpdates = false
+            switch result {
+            case .updateAvailable(let update):
+                self.availableUpdate = update
+                self.updateStatusMessage = "PulseDisk v\(update.version) is available!"
+                if userInitiated {
+                    self.presentToast("Update available: PulseDisk v\(update.version)")
+                }
+            case .upToDate(let current):
+                self.availableUpdate = nil
+                self.updateStatusMessage = "You're up to date (v\(current))."
+                if userInitiated {
+                    self.presentToast("PulseDisk v\(current) is up to date")
+                }
+            case .failed(let reason):
+                self.updateStatusMessage = userInitiated ? "Update check failed: \(reason)" : nil
+                if userInitiated {
+                    self.presentToast("Could not check for updates")
+                }
+            }
+        }
+    }
+
+    func dismissUpdateBanner() {
+        availableUpdate = nil
+    }
+
+    func safelyEjectExternalDrive(_ drive: DriveSnapshot) {
+        guard !drive.isInternal, let mountPath = drive.mountPath else {
+            presentToast("\(drive.volumeName) is not mounted")
+            return
+        }
+        let url = URL(fileURLWithPath: mountPath)
+        do {
+            try NSWorkspace.shared.unmountAndEjectDevice(at: url)
+            presentToast("Safely ejected \(drive.volumeName)")
+            selectPrimaryInternalDrive()
+            refreshTelemetry(recordToHistory: false, showToast: false)
+        } catch {
+            presentToast("Could not eject \(drive.volumeName): \(error.localizedDescription)")
+        }
     }
 
     private func observeVolumeMountEvents() {

@@ -39,6 +39,11 @@ struct PulseDiskMainView: View {
                         .fill(theme.hairline)
                         .frame(height: 1)
 
+                    if let update = viewModel.availableUpdate {
+                        updateAvailableBanner(update: update, theme: theme)
+                        Rectangle().fill(theme.hairline).frame(height: 1)
+                    }
+
                     if let advisory = viewModel.runtime?.installationAdvisories.first(where: { $0.isWarning }) {
                         advisoryBanner(title: advisory.title, theme: theme)
                         Rectangle().fill(theme.hairline).frame(height: 1)
@@ -243,6 +248,45 @@ struct PulseDiskMainView: View {
                 theme.headerTint
             }
         )
+    }
+
+    private func updateAvailableBanner(update: AvailableAppUpdate, theme: StudioTheme) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 13.5))
+                .foregroundColor(theme.signalMint)
+            Text("PulseDisk v\(update.version) is available")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(theme.primaryText)
+            Text("· Free open-source update on GitHub")
+                .font(.system(size: 11.5))
+                .foregroundColor(theme.secondaryText)
+                .lineLimit(1)
+            Spacer()
+            Button("Download .dmg") {
+                NSWorkspace.shared.open(update.dmgDownloadURL ?? update.releaseURL)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(theme.signalMint)
+            .controlSize(.small)
+            Button("Notes") {
+                NSWorkspace.shared.open(update.releaseURL)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            Button {
+                viewModel.dismissUpdateBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(theme.secondaryText)
+            }
+            .buttonStyle(.plain)
+            .help("Dismiss")
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .background(theme.signalMint.opacity(theme.isDark ? 0.14 : 0.08))
     }
 
     private func advisoryBanner(title: String, theme: StudioTheme) -> some View {

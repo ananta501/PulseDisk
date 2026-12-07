@@ -216,6 +216,51 @@ struct PulseDiskSettingsAndAboutSheet: View {
                         LiquidGlassToggle(isOn: $viewModel.preferences.enableHealthNotifications, theme: theme)
                     }
                     .padding(.vertical, 11)
+
+                    Divider().overlay(theme.hairline)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Launch at login")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(theme.primaryText)
+                            Text("Start PulseDisk automatically when you sign in to macOS")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        Spacer()
+                        LiquidGlassToggle(
+                            isOn: Binding(
+                                get: { viewModel.launchAtLoginEnabled },
+                                set: { viewModel.setLaunchAtLogin($0) }
+                            ),
+                            theme: theme
+                        )
+                    }
+                    .padding(.vertical, 11)
+
+                    Divider().overlay(theme.hairline)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Check for updates on launch")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(theme.primaryText)
+                            Text(viewModel.updateStatusMessage ?? "Opt-in check against GitHub Releases (off by default)")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        Spacer()
+                        Button(viewModel.isCheckingForUpdates ? "Checking…" : "Check Now") {
+                            viewModel.checkForUpdates(userInitiated: true)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(viewModel.isCheckingForUpdates)
+
+                        LiquidGlassToggle(isOn: $viewModel.preferences.checkForUpdatesOnLaunch, theme: theme)
+                    }
+                    .padding(.vertical, 11)
                 }
                 .padding(.horizontal, 16)
                 .liquidGlassCard(isDark: theme.isDark, cornerRadius: 12)

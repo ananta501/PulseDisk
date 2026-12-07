@@ -313,11 +313,14 @@ struct TopBarPopoverWidgetView: View {
 
     private func popoverHealthSection(drive: DriveSnapshot, theme: StudioTheme) -> some View {
         let usedPct = max(0, min(100, Int((100.0 - drive.freeSpacePercent).rounded())))
+        let healthPct: Int? = drive.overallHealthTier == .unknown ? nil : drive.overallHealthRating
+        let lifePct: Int? = drive.ssdLifetimeLeftPercent
+        let usedKnownPct: Int? = drive.hasKnownFreeSpace ? usedPct : nil
         return VStack(spacing: 10) {
             VStack(spacing: 9) {
-                popoverBarRow(label: "Health", percent: drive.overallHealthRating, barColor: theme.tierColor(drive.overallHealthTier), theme: theme)
-                popoverBarRow(label: "Life left", percent: drive.ssdLifetimeLeftPercent ?? drive.overallHealthRating, barColor: theme.emeraldOk, theme: theme)
-                popoverBarRow(label: "SSD used", percent: usedPct, barColor: usedPct >= 85 ? theme.amberWarn : theme.systemBlueAccent, theme: theme)
+                popoverBarRow(label: "Health", percent: healthPct, barColor: theme.tierColor(drive.overallHealthTier), theme: theme)
+                popoverBarRow(label: "Life left", percent: lifePct, barColor: theme.emeraldOk, theme: theme)
+                popoverBarRow(label: "SSD used", percent: usedKnownPct, barColor: usedPct >= 85 ? theme.amberWarn : theme.systemBlueAccent, theme: theme)
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
@@ -337,8 +340,29 @@ struct TopBarPopoverWidgetView: View {
     }
 
     private func popoverLifespanSection(drive: DriveSnapshot, proj: LifespanProjection?, theme: StudioTheme) -> some View {
-        VStack(spacing: 10) {
-            if let proj {
+        let hasWearOrTBW = drive.percentageUsed != nil || drive.totalBytesWritten != nil
+        return VStack(spacing: 10) {
+            if !hasWearOrTBW {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("S.M.A.R.T. TELEMETRY")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(theme.sectionHeaderText)
+                    Text(drive.isInternal ? "Wear data unavailable" : "Unavailable over USB")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(theme.primaryText)
+                    Text(
+                        drive.isInternal
+                            ? "This drive does not expose S.M.A.R.T. wear or lifetime write counters."
+                            : "macOS blocks S.M.A.R.T. pass-through on most USB bridges. Thunderbolt enclosures expose full NVMe wear automatically."
+                    )
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
+            } else if let proj {
                 let primaryYrs = proj.ratedRemainingYears ?? proj.industryRemainingYears
                 VStack(alignment: .leading, spacing: 4) {
                     Text("ESTIMATED REMAINING LIFESPAN")
@@ -356,7 +380,7 @@ struct TopBarPopoverWidgetView: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.subtleTrackFill))
 
                 VStack(spacing: 7) {
-                    telemetryValueRow("Total Written (TBW)", value: drive.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? StorageFormatter.bytes(drive.bootBytesWritten), theme: theme)
+                    telemetryValueRow("Total Written (TBW)", value: drive.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? (drive.bootBytesWritten > 0 ? StorageFormatter.bytes(drive.bootBytesWritten) : "N/A"), theme: theme)
                     telemetryValueRow("Daily Write Pace", value: StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay), theme: theme)
                     telemetryValueRow("100% Rated Horizon", value: StorageFormatter.years(primaryYrs), theme: theme)
                     telemetryValueRow("Extended Flash Ceiling", value: StorageFormatter.years(proj.enduranceCeilingRemainingYears), theme: theme)
@@ -432,7 +456,7 @@ struct TopBarPopoverWidgetView: View {
         }
     }
 
-    private func popoverBarRow(label: String, percent: Int, barColor: Color, theme: StudioTheme) -> some View {
+    private func popoverBarRow(label: String, percent: Int?, barColor: Color, theme: StudioTheme) -> some View {
         HStack(spacing: 10) {
             Text(label)
                 .font(.system(size: 12, weight: .medium))
@@ -442,16 +466,18 @@ struct TopBarPopoverWidgetView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(theme.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
-                    Capsule()
-                        .fill(barColor)
-                        .frame(width: max(6, geo.size.width * CGFloat(max(0, min(100, percent))) / 100.0))
+                    if let percent {
+                        Capsule()
+                            .fill(barColor)
+                            .frame(width: max(6, geo.size.width * CGFloat(max(0, min(100, percent))) / 100.0))
+                    }
                 }
             }
             .frame(height: 7)
 
-            Text("\(percent)%")
+            Text(percent.map { "\($0)%" } ?? "N/A")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundColor(theme.primaryText)
+                .foregroundColor(percent != nil ? theme.primaryText : theme.secondaryText)
                 .frame(width: 40, alignment: .trailing)
         }
         .frame(height: 18)

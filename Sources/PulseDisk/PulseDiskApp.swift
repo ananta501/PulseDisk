@@ -259,12 +259,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let pop = NSPopover()
             pop.behavior = .transient
             pop.animates = true
-            pop.contentSize = NSSize(width: 308, height: 420)
-            pop.contentViewController = NSHostingController(
+            let hosting = NSHostingController(
                 rootView: TopBarPopoverWidgetView(viewModel: vm) { [weak self] in
                     self?.statusPopover?.performClose(nil)
                 }
             )
+            if #available(macOS 13.0, *) {
+                hosting.sizingOptions = .preferredContentSize
+            }
+            pop.contentSize = NSSize(width: 316, height: 460)
+            pop.contentViewController = hosting
             self.statusPopover = pop
             syncWindowAppearance()
         }

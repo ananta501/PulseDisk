@@ -118,25 +118,23 @@ public enum MacSystemTelemetryCollector {
             rawRecords.append(fallback)
         }
 
-        // 5. Merge IOKit + smartmontools JSON (when smartctl is installed) + evaluate health
+        // 5. Probe smartctl concurrently across multiple drives (when > 1), then merge & evaluate health
+        let smartctlReports = querySmartctlReports(
+            for: rawRecords,
+            executablePath: smartctlPath,
+            drivedbPath: smartctlInstall?.drivedbPath
+        )
+
         var snapshots: [DriveSnapshot] = []
-        for rec in rawRecords {
+        snapshots.reserveCapacity(rawRecords.count)
+        for (idx, rec) in rawRecords.enumerated() {
             let bsd = cString(rec.bsd_name).isEmpty ? "disk0" : cString(rec.bsd_name)
             let iokitModel = cleanMediaSuffix(cString(rec.model))
             let iokitSerial = cString(rec.serial)
             let iokitFirmware = cString(rec.firmware)
             let iokitInterconnect = cString(rec.interconnect)
 
-            let smartctlReport: ParsedSmartctlReport? = {
-                guard let bin = smartctlPath else { return nil }
-                return SmartctlReadOnlyRunner.queryDiskReadOnly(
-                    executablePath: bin,
-                    drivedbPath: smartctlInstall?.drivedbPath,
-                    bsdName: bsd,
-                    isInternal: rec.is_internal,
-                    cacheKey: "\(iokitModel)|\(iokitSerial)|\(rec.capacity_bytes)"
-                )
-            }()
+            let smartctlReport = smartctlReports[idx]
 
             let source: CollectorSource
             if rec.smart_valid && smartctlReport != nil {
@@ -255,6 +253,107 @@ public enum MacSystemTelemetryCollector {
         }
 
         return CollectedTelemetryBundle(drives: snapshots, topWriters: writers, runtime: runtime)
+    }
+
+    /// Lightweight read-only temperature probe for a single physical BSD disk (e.g. end of a benchmark cycle).
+    /// Queries Apple IOKit NVMe SMART directly (~1-2 ms, zero subprocesses, zero process scan); falls back to
+    /// a single-disk smartctl probe only for non-NVMe external drives that aren't in the IOKit NVMe list.
+    public static func readTemperatureCelsius(forBSD bsdName: String) -> Int? {
+        var nvmeBuffer = [PDNVMeDeviceRecord](repeating: PDNVMeDeviceRecord(), count: 16)
+        let nvmeCount = Int(pd_read_nvme_smart_devices(&nvmeBuffer, Int32(nvmeBuffer.count)))
+        for i in 0..<nvmeCount {
+            let rec = nvmeBuffer[i]
+            let bsd = cString(rec.bsd_name)
+            if bsd == bsdName {
+                return rec.temperature_celsius >= 0 ? Int(rec.temperature_celsius) : nil
+            }
+        }
+        guard let install = SmartctlReadOnlyPolicy.locateSmartctlInstallation() else {
+            return nil
+        }
+        return SmartctlReadOnlyRunner.queryDiskReadOnly(
+            executablePath: install.executablePath,
+            drivedbPath: install.drivedbPath,
+            bsdName: bsdName,
+            isInternal: false,
+            timeoutSeconds: 4
+        )?.temperatureCelsius
+    }
+
+    private final class ConcurrentReportBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var reports: [ParsedSmartctlReport?]
+
+        init(count: Int) {
+            self.reports = Array(repeating: nil, count: count)
+        }
+
+        func set(_ index: Int, _ report: ParsedSmartctlReport?) {
+            lock.lock()
+            reports[index] = report
+            lock.unlock()
+        }
+
+        func snapshot() -> [ParsedSmartctlReport?] {
+            lock.lock()
+            defer { lock.unlock() }
+            return reports
+        }
+    }
+
+    private struct SmartctlProbeJob: Sendable {
+        let bsd: String
+        let isInternal: Bool
+        let cacheKey: String
+    }
+
+    private static func querySmartctlReports(
+        for rawRecords: [PDNVMeDeviceRecord],
+        executablePath: String?,
+        drivedbPath: String?
+    ) -> [ParsedSmartctlReport?] {
+        guard let bin = executablePath, !rawRecords.isEmpty else {
+            return Array(repeating: nil, count: rawRecords.count)
+        }
+
+        let jobs: [SmartctlProbeJob] = rawRecords.map { rec in
+            let rawBSD = cString(rec.bsd_name)
+            let bsd = rawBSD.isEmpty ? "disk0" : rawBSD
+            let model = cleanMediaSuffix(cString(rec.model))
+            let serial = cString(rec.serial)
+            return SmartctlProbeJob(
+                bsd: bsd,
+                isInternal: rec.is_internal,
+                cacheKey: "\(model)|\(serial)|\(rec.capacity_bytes)"
+            )
+        }
+
+        if jobs.count == 1 {
+            let job = jobs[0]
+            return [
+                SmartctlReadOnlyRunner.queryDiskReadOnly(
+                    executablePath: bin,
+                    drivedbPath: drivedbPath,
+                    bsdName: job.bsd,
+                    isInternal: job.isInternal,
+                    cacheKey: job.cacheKey
+                )
+            ]
+        }
+
+        let box = ConcurrentReportBox(count: jobs.count)
+        DispatchQueue.concurrentPerform(iterations: jobs.count) { idx in
+            let job = jobs[idx]
+            let report = SmartctlReadOnlyRunner.queryDiskReadOnly(
+                executablePath: bin,
+                drivedbPath: drivedbPath,
+                bsdName: job.bsd,
+                isInternal: job.isInternal,
+                cacheKey: job.cacheKey
+            )
+            box.set(idx, report)
+        }
+        return box.snapshot()
     }
 
     /// Converts a pasted `smartctl` report (JSON or plain text) into a full evaluated DriveSnapshot!
@@ -392,8 +491,11 @@ public enum MacSystemTelemetryCollector {
     /// upgrade, so on its own it makes an old Mac look weeks old. InstallHistory.plist keeps
     /// every install back to first setup (and is not copied by Migration Assistant), so the
     /// earliest plausible date across both sources is used.
+    /// Cached once per app launch because a Mac's initial setup date never changes at runtime.
+    private static let cachedMacSetupDate: Date? = macSetupDateCandidates().map { $0.date }.min()
+
     private static func readMacSetupDate() -> Date? {
-        macSetupDateCandidates().map { $0.date }.min()
+        cachedMacSetupDate
     }
 
     public static func macSetupDateCandidates() -> [(source: String, date: Date)] {

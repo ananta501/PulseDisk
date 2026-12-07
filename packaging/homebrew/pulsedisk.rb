@@ -1,6 +1,6 @@
 cask "pulsedisk" do
-  version "1.0.1"
-  sha256 "08ac4d74fb55a78172200eaf8060bc2701193333c75ee096f7b87b53f1fa3ec8"
+  version "1.0.2"
+  sha256 "14976db68def83ba3fdd60413584d0cffcc3b32637845ac0b95495f2baf6d793"
 
   url "https://github.com/ananta501/PulseDisk/releases/download/v#{version}/PulseDisk-#{version}-AppleSilicon-macOS.dmg"
   name "PulseDisk"

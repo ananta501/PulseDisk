@@ -28,6 +28,7 @@ mkdir -p "${APP_BUNDLE}/Contents/Resources/share/smartmontools"
 mkdir -p "${APP_BUNDLE}/Contents/Resources/Licenses/smartmontools-7.5"
 
 cp "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+strip -x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 
 echo "==> Embedding portable arm64 smartctl 7.5 + drivedb.h + GPL notices inside ${APP_NAME}.app..."

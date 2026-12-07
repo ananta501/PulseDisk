@@ -13,6 +13,7 @@ public struct SnapshotArchiveEnvelope: Codable, Equatable, Sendable {
 public final class SnapshotHistoryStore {
     public let storageURL: URL
     private let maxSnapshotsPerDrive: Int
+    private var cachedSnapshots: [DriveSnapshot]? = nil
 
     public init(customURL: URL? = nil, maxSnapshotsPerDrive: Int = 180) {
         self.maxSnapshotsPerDrive = maxSnapshotsPerDrive
@@ -28,15 +29,24 @@ public final class SnapshotHistoryStore {
     }
 
     public func loadSnapshots() -> [DriveSnapshot] {
-        guard let data = try? Data(contentsOf: storageURL) else { return [] }
+        if let cached = cachedSnapshots {
+            return cached
+        }
+        guard let data = try? Data(contentsOf: storageURL) else {
+            cachedSnapshots = []
+            return []
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         if let envelope = try? decoder.decode(SnapshotArchiveEnvelope.self, from: data) {
+            cachedSnapshots = envelope.snapshots
             return envelope.snapshots
         }
         if let legacyArray = try? decoder.decode([DriveSnapshot].self, from: data) {
+            cachedSnapshots = legacyArray
             return legacyArray
         }
+        cachedSnapshots = []
         return []
     }
 
@@ -57,12 +67,20 @@ public final class SnapshotHistoryStore {
     @discardableResult
     public func recordSnapshots(_ incoming: [DriveSnapshot], forceAppend: Bool = false) -> [DriveSnapshot] {
         var existing = loadSnapshots()
+        var didAppend = false
         for snap in incoming where !snap.isReferenceProfile {
-            let historyForDisk = existing
-                .filter { $0.diskIdentity == snap.diskIdentity }
-                .sorted { $0.capturedAt < $1.capturedAt }
+            var latestForDisk: DriveSnapshot? = nil
+            for item in existing where item.diskIdentity == snap.diskIdentity {
+                if let current = latestForDisk {
+                    if item.capturedAt > current.capturedAt {
+                        latestForDisk = item
+                    }
+                } else {
+                    latestForDisk = item
+                }
+            }
 
-            if !forceAppend, let last = historyForDisk.last {
+            if !forceAppend, let last = latestForDisk {
                 let elapsed = snap.capturedAt.timeIntervalSince(last.capturedAt)
                 let bytesChanged = (snap.totalBytesWritten ?? 0) != (last.totalBytesWritten ?? 0)
                 // Avoid spamming identical snapshots within 10 minutes unless user explicitly clicked "Save Snapshot"
@@ -71,6 +89,12 @@ public final class SnapshotHistoryStore {
                 }
             }
             existing.append(snap)
+            didAppend = true
+        }
+
+        // Zero unnecessary JSON re-encoding or SSD writes when nothing new was appended
+        guard didAppend else {
+            return existing
         }
 
         // Trim per-drive history cap cleanly
@@ -87,6 +111,7 @@ public final class SnapshotHistoryStore {
     }
 
     public func saveSnapshots(_ snapshots: [DriveSnapshot]) {
+        cachedSnapshots = snapshots
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601

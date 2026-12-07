@@ -36,6 +36,12 @@ final class PulseDiskViewModel: ObservableObject {
             if oldValue.themeMode != preferences.themeMode {
                 onAppearanceChanged?()
             }
+            if oldValue.useCustomOwnedDays != preferences.useCustomOwnedDays
+                || oldValue.customOwnedDays != preferences.customOwnedDays
+                || oldValue.useScenarioWriteOverride != preferences.useScenarioWriteOverride
+                || oldValue.scenarioWriteGBPerDay != preferences.scenarioWriteGBPerDay {
+                invalidateProjectionCaches()
+            }
             if !oldValue.enableHealthNotifications && preferences.enableHealthNotifications {
                 HealthNotificationManager.shared.requestPermissionIfNeeded()
                 HealthNotificationManager.shared.evaluateAndNotify(drives: drives, preferences: preferences)
@@ -46,19 +52,31 @@ final class PulseDiskViewModel: ObservableObject {
     @Published var systemIsDark: Bool = true
     @Published var activeSection: DashboardSection = .health
 
-    @Published private(set) var drives: [DriveSnapshot] = []
-    @Published var selectedDriveID: String = ""
+    @Published private(set) var drives: [DriveSnapshot] = [] {
+        didSet { invalidateDerivedCaches() }
+    }
+    @Published var selectedDriveID: String = "" {
+        didSet { invalidateSelectedDriveCaches() }
+    }
     @Published var expandedIndicatorID: String? = "percentage_used"
 
     @Published private(set) var topWriters: [ProcessWriteSummary] = []
-    @Published private(set) var runtime: SystemRuntimeSummary? = nil
-    @Published private(set) var historySnapshots: [DriveSnapshot] = []
+    @Published private(set) var runtime: SystemRuntimeSummary? = nil {
+        didSet { invalidateProjectionCaches() }
+    }
+    @Published private(set) var historySnapshots: [DriveSnapshot] = [] {
+        didSet { invalidateProjectionCaches() }
+    }
 
     // Speed Benchmark State (Strictly User-Initiated)
-    @Published var benchmarkStressSize: BenchmarkStressSize = .standard1GB
+    @Published var benchmarkStressSize: BenchmarkStressSize = .standard1GB {
+        didSet { invalidatePreflightCache() }
+    }
     @Published var continuousBenchmarkLoop: Bool = false
     @Published private(set) var benchmarkLoopCycle: Int = 0
-    @Published var benchmarkTargetURL: URL? = nil
+    @Published var benchmarkTargetURL: URL? = nil {
+        didSet { invalidatePreflightCache() }
+    }
     @Published var benchmarkPhase: BenchmarkPhase = .idle
     @Published var benchmarkProgress: Double = 0.0
     @Published var liveWriteMBps: Double = 0.0
@@ -90,10 +108,39 @@ final class PulseDiskViewModel: ObservableObject {
 
     private let historyStore = SnapshotHistoryStore()
     private var refreshTimer: Timer?
+    private var workspaceObservers: [NSObjectProtocol] = []
     private var refreshInFlight = false
     private var pendingRefresh: (record: Bool, toast: Bool)? = nil
     private var importedSnapshots: [DriveSnapshot] = []
     private var activeCancelBox: AtomicCancelBox? = nil
+
+    // Memoized derived caches (invalidated when underlying telemetry/selection/preferences change)
+    private var hasCachedPrimaryProjection = false
+    private var cachedPrimaryProjectionValue: LifespanProjection? = nil
+    private var cachedCurrentProjectionValue: LifespanProjection? = nil
+    private var hasCachedPreflightBlocker = false
+    private var cachedPreflightBlockerValue: String? = nil
+
+    private func invalidateProjectionCaches() {
+        hasCachedPrimaryProjection = false
+        cachedPrimaryProjectionValue = nil
+        cachedCurrentProjectionValue = nil
+    }
+
+    private func invalidatePreflightCache() {
+        hasCachedPreflightBlocker = false
+        cachedPreflightBlockerValue = nil
+    }
+
+    private func invalidateSelectedDriveCaches() {
+        cachedCurrentProjectionValue = nil
+        invalidatePreflightCache()
+    }
+
+    private func invalidateDerivedCaches() {
+        invalidateProjectionCaches()
+        invalidatePreflightCache()
+    }
 
     init() {
         self.preferences = AppPreferences.load()
@@ -159,6 +206,10 @@ final class PulseDiskViewModel: ObservableObject {
     }
 
     func safelyEjectExternalDrive(_ drive: DriveSnapshot) {
+        if isBenchmarkRunning {
+            presentToast("Stop the active Speed Test before ejecting \(drive.volumeName)")
+            return
+        }
         guard !drive.isInternal, let mountPath = drive.mountPath else {
             presentToast("\(drive.volumeName) is not mounted")
             return
@@ -181,8 +232,16 @@ final class PulseDiskViewModel: ObservableObject {
                 self?.refreshTelemetry(recordToHistory: false, showToast: false)
             }
         }
-        nc.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main, using: handler)
-        nc.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main, using: handler)
+        workspaceObservers.append(nc.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main, using: handler))
+        workspaceObservers.append(nc.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main, using: handler))
+    }
+
+    deinit {
+        refreshTimer?.invalidate()
+        let nc = NSWorkspace.shared.notificationCenter
+        for token in workspaceObservers {
+            nc.removeObserver(token)
+        }
     }
 
     // MARK: - Computed Properties
@@ -209,13 +268,23 @@ final class PulseDiskViewModel: ObservableObject {
     }
 
     var primaryHardwareProjection: LifespanProjection? {
-        guard let primary = primaryHardwareDrive else { return nil }
-        let hist = historySnapshots.filter { $0.diskIdentity == primary.diskIdentity }
-        return LifespanProjector.project(
-            snapshot: primary,
-            historyForDisk: hist,
-            runtime: runtime
-        )
+        if hasCachedPrimaryProjection {
+            return cachedPrimaryProjectionValue
+        }
+        let computed: LifespanProjection?
+        if let primary = primaryHardwareDrive {
+            let hist = historySnapshots.filter { $0.diskIdentity == primary.diskIdentity }
+            computed = LifespanProjector.project(
+                snapshot: primary,
+                historyForDisk: hist,
+                runtime: runtime
+            )
+        } else {
+            computed = nil
+        }
+        cachedPrimaryProjectionValue = computed
+        hasCachedPrimaryProjection = true
+        return computed
     }
 
     var selectedDrive: DriveSnapshot? {
@@ -229,7 +298,19 @@ final class PulseDiskViewModel: ObservableObject {
     }
 
     var currentProjection: LifespanProjection {
-        guard let drive = selectedDrive else {
+        if let cached = cachedCurrentProjectionValue {
+            return cached
+        }
+        let computed: LifespanProjection
+        if let drive = selectedDrive {
+            computed = LifespanProjector.project(
+                snapshot: drive,
+                historyForDisk: historyForSelectedDrive,
+                runtime: runtime,
+                userOwnedDaysOverride: preferences.useCustomOwnedDays ? preferences.customOwnedDays : nil,
+                customDailyWriteGBOverride: preferences.useScenarioWriteOverride ? preferences.scenarioWriteGBPerDay : nil
+            )
+        } else {
             let fallback = DriveSnapshot(
                 diskIdentity: "fallback",
                 bsdName: "disk0",
@@ -245,15 +326,10 @@ final class PulseDiskViewModel: ObservableObject {
                 totalCapacityBytes: 512_000_000_000,
                 availableCapacityBytes: 256_000_000_000
             )
-            return LifespanProjector.project(snapshot: fallback, runtime: runtime)
+            computed = LifespanProjector.project(snapshot: fallback, runtime: runtime)
         }
-        return LifespanProjector.project(
-            snapshot: drive,
-            historyForDisk: historyForSelectedDrive,
-            runtime: runtime,
-            userOwnedDaysOverride: preferences.useCustomOwnedDays ? preferences.customOwnedDays : nil,
-            customDailyWriteGBOverride: preferences.useScenarioWriteOverride ? preferences.scenarioWriteGBPerDay : nil
-        )
+        cachedCurrentProjectionValue = computed
+        return computed
     }
 
     var isBenchmarkRunning: Bool {
@@ -277,7 +353,18 @@ final class PulseDiskViewModel: ObservableObject {
 
     /// Pre-flight check run BEFORE the user clicks START so read-only external drives (e.g. NTFS),
     /// unmounted drives, or nearly-full drives are blocked upfront with a clear explanation.
+    /// Cached across SwiftUI body redraws; refreshed whenever selection/target/stress/drives change or on START.
     var benchmarkPreflightBlocker: String? {
+        if hasCachedPreflightBlocker {
+            return cachedPreflightBlockerValue
+        }
+        let blocker = computeBenchmarkPreflightBlocker()
+        cachedPreflightBlockerValue = blocker
+        hasCachedPreflightBlocker = true
+        return blocker
+    }
+
+    private func computeBenchmarkPreflightBlocker() -> String? {
         let target = resolveBenchmarkTarget()
         if let err = target.error {
             return err
@@ -448,6 +535,7 @@ final class PulseDiskViewModel: ObservableObject {
         liveRandom4KWriteMBps = 0
         liveRandom4KReadMBps = 0
 
+        invalidatePreflightCache()
         if let blocker = benchmarkPreflightBlocker {
             benchmarkPhase = .failed
             benchmarkProgress = 0
@@ -516,9 +604,8 @@ final class PulseDiskViewModel: ObservableObject {
                         startTempCelsius: startTemp,
                         previousReadMBps: carriedReadMBps,
                         readCurrentTemp: {
-                            guard let bsd = targetBSD else { return nil }
-                            return MacSystemTelemetryCollector.collectAllReadOnly().drives
-                                .first(where: { $0.bsdName == bsd })?.temperatureCelsius
+                            guard let bsd = targetBSD, startTemp != nil else { return nil }
+                            return MacSystemTelemetryCollector.readTemperatureCelsius(forBSD: bsd)
                         },
                         shouldCancel: { cancelBox.isCancelled },
                         onProgress: { [weak viewModelRef] update in

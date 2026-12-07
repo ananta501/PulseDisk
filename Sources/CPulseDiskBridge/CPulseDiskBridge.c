@@ -496,9 +496,15 @@ bool pd_read_system_boot_and_swap(PDSystemTelemetry *out_telemetry) {
     return out_telemetry->boot_epoch_seconds > 0;
 }
 
+typedef struct {
+    int32_t pid;
+    uint64_t bytes_written;
+    uint64_t bytes_read;
+} PDProcSortEntry;
+
 static int pd_compare_proc_desc(const void *a, const void *b) {
-    const PDProcessDiskRecord *pa = (const PDProcessDiskRecord *)a;
-    const PDProcessDiskRecord *pb = (const PDProcessDiskRecord *)b;
+    const PDProcSortEntry *pa = (const PDProcSortEntry *)a;
+    const PDProcSortEntry *pb = (const PDProcSortEntry *)b;
     if (pb->bytes_written > pa->bytes_written) return 1;
     if (pb->bytes_written < pa->bytes_written) return -1;
     if (pb->bytes_read > pa->bytes_read) return 1;
@@ -530,8 +536,8 @@ int pd_read_process_disk_io(
     }
 
     int pid_count = actual_bytes / (int)sizeof(pid_t);
-    PDProcessDiskRecord *temp = (PDProcessDiskRecord *)calloc((size_t)pid_count, sizeof(PDProcessDiskRecord));
-    if (!temp) {
+    PDProcSortEntry *entries = (PDProcSortEntry *)calloc((size_t)pid_count, sizeof(PDProcSortEntry));
+    if (!entries) {
         free(pids);
         return 0;
     }
@@ -557,31 +563,34 @@ int pd_read_process_disk_io(
 
         if (bw == 0 && br == 0) continue;
 
+        entries[valid_count].pid = (int32_t)pid;
+        entries[valid_count].bytes_written = bw;
+        entries[valid_count].bytes_read = br;
+        valid_count++;
+    }
+
+    qsort(entries, (size_t)valid_count, sizeof(PDProcSortEntry), pd_compare_proc_desc);
+
+    int copy_count = (valid_count < max_records) ? valid_count : max_records;
+    for (int i = 0; i < copy_count; i++) {
         PDProcessDiskRecord rec;
         memset(&rec, 0, sizeof(rec));
-        rec.pid = (int32_t)pid;
-        rec.bytes_written = bw;
-        rec.bytes_read = br;
+        pid_t pid = (pid_t)entries[i].pid;
+        rec.pid = entries[i].pid;
+        rec.bytes_written = entries[i].bytes_written;
+        rec.bytes_read = entries[i].bytes_read;
 
         if (proc_name(pid, rec.name, sizeof(rec.name)) <= 0) {
             snprintf(rec.name, sizeof(rec.name), "pid-%d", (int)pid);
         }
         proc_pidpath(pid, rec.executable_path, sizeof(rec.executable_path));
-
-        temp[valid_count++] = rec;
-    }
-
-    qsort(temp, (size_t)valid_count, sizeof(PDProcessDiskRecord), pd_compare_proc_desc);
-
-    int copy_count = (valid_count < max_records) ? valid_count : max_records;
-    if (copy_count > 0) {
-        memcpy(out_records, temp, (size_t)copy_count * sizeof(PDProcessDiskRecord));
+        out_records[i] = rec;
     }
 
     if (out_sum_written) *out_sum_written = total_w;
     if (out_sum_read) *out_sum_read = total_r;
 
-    free(temp);
+    free(entries);
     free(pids);
     return copy_count;
 }

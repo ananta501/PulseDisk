@@ -260,6 +260,7 @@ public enum DiskSpeedBenchmarkService {
 
         // Phase 1: Sequential Write (0.0 -> 0.45)
         let writeStart = CFAbsoluteTimeGetCurrent()
+        var lastWriteEmit: CFAbsoluteTime = 0
         var writtenBytes: UInt64 = 0
         var seqWriteMBps = 0.0
 
@@ -279,9 +280,11 @@ public enum DiskSpeedBenchmarkService {
                 offset += n
             }
             writtenBytes += UInt64(chunkSize)
-            let elapsed = max(0.001, CFAbsoluteTimeGetCurrent() - writeStart)
+            let now = CFAbsoluteTimeGetCurrent()
+            let elapsed = max(0.001, now - writeStart)
             seqWriteMBps = (Double(writtenBytes) / 1_000_000.0) / elapsed
-            if idx % 2 == 0 || idx == totalChunks - 1 {
+            if idx == 0 || idx == totalChunks - 1 || (now - lastWriteEmit) >= 0.033 {
+                lastWriteEmit = now
                 onProgress(BenchmarkProgressUpdate(
                     phase: .writingSequential,
                     progress: 0.45 * Double(idx + 1) / Double(totalChunks),
@@ -316,6 +319,7 @@ public enum DiskSpeedBenchmarkService {
         defer { readBuf.deallocate() }
 
         let readStart = CFAbsoluteTimeGetCurrent()
+        var lastReadEmit: CFAbsoluteTime = 0
         var readBytes: UInt64 = 0
         var seqReadMBps = 0.0
 
@@ -330,9 +334,11 @@ public enum DiskSpeedBenchmarkService {
                 offset += n
             }
             readBytes += UInt64(chunkSize)
-            let elapsed = max(0.001, CFAbsoluteTimeGetCurrent() - readStart)
+            let now = CFAbsoluteTimeGetCurrent()
+            let elapsed = max(0.001, now - readStart)
             seqReadMBps = (Double(readBytes) / 1_000_000.0) / elapsed
-            if idx % 2 == 0 || idx == totalChunks - 1 {
+            if idx == 0 || idx == totalChunks - 1 || (now - lastReadEmit) >= 0.033 {
+                lastReadEmit = now
                 onProgress(BenchmarkProgressUpdate(
                     phase: .readingSequential,
                     progress: 0.45 + 0.40 * Double(idx + 1) / Double(totalChunks),

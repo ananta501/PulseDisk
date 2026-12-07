@@ -2,6 +2,33 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-08
+
+### Fixed
+- **Honest External / USB Popover Telemetry**: External USB drives without S.M.A.R.T. pass-through now show empty tracks + `N/A` for Health/Life Left and a clear `"Unavailable over USB"` notice instead of fabricated `90%` / `20 GB/day` / `50+ yrs` values.
+- **Dynamic Top Bar Popover Sizing**: Enabled `NSHostingController.sizingOptions = .preferredContentSize` (macOS 13+) and bumped initial popover height so switching drives or showing the Eject row never clips the footer.
+- **Honest Diagnostic Report Export**: Exported Markdown reports now print `N/A` when health is unknown, `Not mounted` when free space is unknown, and a clear S.M.A.R.T.-unavailable note instead of fallback lifespan projections.
+- **Safe Eject Guard During Active Speed Test**: Blocks ejecting an external drive while a benchmark is actively running and shows a clear status toast.
+- **Timer & `NSWorkspace` Observer Cleanup**: Stores volume mount/unmount observer tokens and cleans up both observers and the background refresh timer in `deinit`.
+
+### Optimized
+- **45% Smaller App Bundle (`7.1 MB → 3.9 MB`) & 65% Smaller Executable (`4.9 MB → 1.7 MB`)**: Added `strip -x` to release packaging in `scripts/build_app.sh`.
+- **Lightweight Benchmark Temperature Probe**: Queries IOKit NVMe SMART directly (~1–2 ms, zero subprocesses) at the end of each Speed Test cycle instead of running a full telemetry/process sweep.
+- **Main-Thread UI & Redraw Responsiveness**: Memoized `currentProjection`, `primaryHardwareProjection`, and `benchmarkPreflightBlocker` so SwiftUI `body` redraws never run synchronous `statfs`/IOKit/disk checks or re-project lifespan math on every frame.
+- **30 Hz Benchmark Progress Throttle**: Throttled sequential read/write progress callbacks to `33 ms` intervals, cutting `@MainActor` task churn by >90% on fast M-series SSDs.
+- **In-Memory `SnapshotHistoryStore` Cache & Zero-Write Dedupe**: Eliminated duplicate JSON reads/decodes on refresh and skips rewriting `snapshots.json` when no new snapshots were appended.
+- **Faster Telemetry Refreshes**: Cached Mac setup date once per launch, probed multiple drives concurrently via `DispatchQueue.concurrentPerform`, and deferred `proc_name`/`proc_pidpath` syscalls in `CPulseDiskBridge.c` to only the top 40 disk writers (~85–90% fewer kernel syscalls).
+
+## [1.0.1] - 2026-12-07
+
+### Added
+- **S.M.A.R.T. Snapshot Trend Sparklines** (TBW & Temperature), **Opt-In macOS Health & Thermal Notifications**, **Opt-In GitHub Releases Update Checker**, **Native Launch at Login** (`SMAppService.mainApp`), **Top Bar Popover Drive Switcher & Safe External Eject**, **Drag-to-Applications DMG Builder** (`scripts/build_dmg.sh`), **Homebrew Cask Template**, and **GitHub Actions CI**.
+
+## [1.0.0] - 2026-12-07
+
+### Added
+- First public open-source (`GPL-3.0-or-later`) release of PulseDisk for Apple Silicon (`M1`–`M5`, `arm64`, `macOS 13.0+` with native `macOS 26+` Liquid Glass).
+
 ## [1.2.17] - 2026-12-06
 
 ### Changed

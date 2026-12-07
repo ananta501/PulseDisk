@@ -20,28 +20,37 @@ public enum DiagnosticReportFormatter {
         lines.append("- **Captured At**: \(iso.string(from: snapshot.capturedAt))")
         lines.append("")
         lines.append("## Key Health Ratings")
-        lines.append("- **Overall Health Status**: **\(snapshot.overallHealthTier.displayTitle)** (\(snapshot.overallHealthRating)%)")
+        let healthScoreText = snapshot.overallHealthTier == .unknown ? "N/A" : "\(snapshot.overallHealthRating)%"
+        lines.append("- **Overall Health Status**: **\(snapshot.overallHealthTier.displayTitle)** (\(healthScoreText))")
         if let lifeLeft = snapshot.ssdLifetimeLeftPercent {
             lines.append("- **SSD Lifetime Left**: **\(lifeLeft)%** (`\(snapshot.lifetimeLevel.displayTitle)`)")
         } else {
             lines.append("- **SSD Lifetime Left**: N/A (Wear % not exposed)")
         }
-        lines.append("- **Thermal & Space Headroom**: **\(snapshot.thermalAndSpaceRating)%** (\(String(format: "%.1f%%", snapshot.freeSpacePercent)) free of \(StorageFormatter.bytes(snapshot.totalCapacityBytes)))")
+        if snapshot.hasKnownFreeSpace {
+            lines.append("- **Thermal & Space Headroom**: **\(snapshot.thermalAndSpaceRating)%** (\(String(format: "%.1f%%", snapshot.freeSpacePercent)) free of \(StorageFormatter.bytes(snapshot.volumeCapacityBytes ?? snapshot.totalCapacityBytes)))")
+        } else {
+            lines.append("- **Thermal & Space Headroom**: Not mounted (\(StorageFormatter.bytes(snapshot.totalCapacityBytes)) physical capacity)")
+        }
         lines.append("")
         lines.append("## SSD Lifespan Trajectory")
-        lines.append("- **Headline**: \(projection.plainHeadline)")
-        lines.append("- **Effective Daily Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)) (\(projection.effectiveBasisLabel))")
-        if let lifeBPD = projection.lifetimeBytesPerDay {
-            lines.append("- **Lifetime Average Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: lifeBPD)) (\(projection.activeDaysSourceLabel))")
+        if snapshot.percentageUsed == nil && snapshot.totalBytesWritten == nil {
+            lines.append("- **Status**: S.M.A.R.T. wear and lifetime write counters are not exposed by this drive or USB bridge.")
+        } else {
+            lines.append("- **Headline**: \(projection.plainHeadline)")
+            lines.append("- **Effective Daily Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)) (\(projection.effectiveBasisLabel))")
+            if let lifeBPD = projection.lifetimeBytesPerDay {
+                lines.append("- **Lifetime Average Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: lifeBPD)) (\(projection.activeDaysSourceLabel))")
+            }
+            if let bootBPD = projection.bootSessionBytesPerDay {
+                lines.append("- **Current Boot Session Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: bootBPD))")
+            }
+            lines.append("- **Projected Annual Writes**: \(StorageFormatter.bytes(projection.annualProjectedWriteBytes))/year")
+            if let ratedRem = projection.ratedRemainingYears {
+                lines.append("- **Time to 100% Rated Wear**: \(StorageFormatter.years(ratedRem))")
+            }
+            lines.append("- **Time to 2 PB+ Real-World Endurance Horizon**: \(StorageFormatter.years(projection.enduranceCeilingRemainingYears))")
         }
-        if let bootBPD = projection.bootSessionBytesPerDay {
-            lines.append("- **Current Boot Session Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: bootBPD))")
-        }
-        lines.append("- **Projected Annual Writes**: \(StorageFormatter.bytes(projection.annualProjectedWriteBytes))/year")
-        if let ratedRem = projection.ratedRemainingYears {
-            lines.append("- **Time to 100% Rated Wear**: \(StorageFormatter.years(ratedRem))")
-        }
-        lines.append("- **Time to 2 PB+ Real-World Endurance Horizon**: \(StorageFormatter.years(projection.enduranceCeilingRemainingYears))")
         lines.append("")
 
         if !snapshot.indicators.isEmpty {

@@ -6,6 +6,7 @@
 
 **A 100% Free, Self-Contained Native macOS SSD S.M.A.R.T. Diagnostic, Lifespan Trajectory & Disk Speed Benchmark Utility — Purpose-Built for Apple Silicon M-Series Macs (`M1` · `M2` · `M3` · `M4` · `M5`).**
 
+[![Download Latest](https://img.shields.io/badge/Download-v1.0.0%20(.dmg)-EC5A1E?style=flat&logo=apple&logoColor=white)](https://github.com/ananta501/PulseDisk/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-2ea44f)](#license--open-source-compliance)
 [![Platform: macOS 13.0+](https://img.shields.io/badge/macOS-13.0%2B%20(Liquid%20Glass%20on%20macOS%2026%2B)-EC5A1E)](#apple-silicon-m-series-compatibility)
 [![Architecture: Apple Silicon arm64](https://img.shields.io/badge/Apple%20Silicon-M1%20%E2%80%93%20M5%20(arm64)-4B2446)](#apple-silicon-m-series-compatibility)

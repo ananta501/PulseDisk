@@ -98,6 +98,7 @@ final class PulseDiskViewModel: ObservableObject {
     // Opt-In Update Checker & Launch at Login
     @Published private(set) var availableUpdate: AvailableAppUpdate? = nil
     @Published var isCheckingForUpdates: Bool = false
+    @Published var isInstallingUpdate: Bool = false
     @Published var updateStatusMessage: String? = nil
     @Published var launchAtLoginEnabled: Bool = false
 
@@ -203,6 +204,53 @@ final class PulseDiskViewModel: ObservableObject {
 
     func dismissUpdateBanner() {
         availableUpdate = nil
+    }
+
+    var updateActionButtonTitle: String {
+        AppUpdateInstallerRegistry.active.actionButtonTitle
+    }
+
+    func installAvailableUpdate() {
+        guard let update = availableUpdate, !isInstallingUpdate else { return }
+        if isBenchmarkRunning {
+            presentToast("Stop the active Speed Test before installing an update")
+            return
+        }
+        isInstallingUpdate = true
+        updateStatusMessage = "Preparing update to v\(update.version)…"
+
+        Task { @MainActor [weak self] in
+            do {
+                let outcome = try await AppUpdateInstallerRegistry.active.install(update: update) { [weak self] status in
+                    Task { @MainActor [weak self] in
+                        self?.updateStatusMessage = status
+                    }
+                }
+                guard let self else { return }
+                switch outcome {
+                case .stagedForRelaunch:
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    NSApp.terminate(nil)
+                case .openedExternally:
+                    self.isInstallingUpdate = false
+                }
+            } catch let installErr as AppUpdateInstallError {
+                guard let self else { return }
+                self.isInstallingUpdate = false
+                self.updateStatusMessage = installErr.localizedDescription
+                if case .unsupportedInstallLocation = installErr {
+                    self.presentToast("Opening .dmg download — drag PulseDisk.app to /Applications")
+                    NSWorkspace.shared.open(update.dmgDownloadURL ?? update.releaseURL)
+                } else {
+                    self.presentToast("Update failed: \(installErr.localizedDescription)")
+                }
+            } catch {
+                guard let self else { return }
+                self.isInstallingUpdate = false
+                self.updateStatusMessage = "Update failed: \(error.localizedDescription)"
+                self.presentToast("Could not install update")
+            }
+        }
     }
 
     func safelyEjectExternalDrive(_ drive: DriveSnapshot) {

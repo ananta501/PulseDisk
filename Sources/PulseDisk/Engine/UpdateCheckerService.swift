@@ -6,6 +6,8 @@ public struct AvailableAppUpdate: Equatable, Sendable {
     public let tagName: String
     public let releaseURL: URL
     public let dmgDownloadURL: URL?
+    public let zipDownloadURL: URL?
+    public let checksumsURL: URL?
     public let releaseNotes: String
 }
 
@@ -70,14 +72,20 @@ public enum UpdateCheckerService {
             let body = (json["body"] as? String) ?? ""
 
             var dmgURL: URL? = nil
+            var zipURL: URL? = nil
+            var checksumsURL: URL? = nil
             if let assets = json["assets"] as? [[String: Any]] {
                 for asset in assets {
-                    if let name = asset["name"] as? String,
-                       name.lowercased().hasSuffix(".dmg"),
-                       let dl = asset["browser_download_url"] as? String,
-                       let url = URL(string: dl) {
+                    guard let name = asset["name"] as? String,
+                          let dl = asset["browser_download_url"] as? String,
+                          let url = URL(string: dl) else { continue }
+                    let lower = name.lowercased()
+                    if dmgURL == nil && lower.hasSuffix(".dmg") {
                         dmgURL = url
-                        break
+                    } else if zipURL == nil && lower.hasSuffix(".zip") {
+                        zipURL = url
+                    } else if checksumsURL == nil && lower == "sha256sums.txt" {
+                        checksumsURL = url
                     }
                 }
             }
@@ -88,6 +96,8 @@ public enum UpdateCheckerService {
                     tagName: tagName,
                     releaseURL: releaseURL,
                     dmgDownloadURL: dmgURL,
+                    zipDownloadURL: zipURL,
+                    checksumsURL: checksumsURL,
                     releaseNotes: body
                 )
             )

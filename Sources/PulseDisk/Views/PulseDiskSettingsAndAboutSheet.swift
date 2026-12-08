@@ -251,12 +251,22 @@ struct PulseDiskSettingsAndAboutSheet: View {
                                 .foregroundColor(theme.secondaryText)
                         }
                         Spacer()
-                        Button(viewModel.isCheckingForUpdates ? "Checking…" : "Check Now") {
-                            viewModel.checkForUpdates(userInitiated: true)
+                        if let update = viewModel.availableUpdate {
+                            Button(viewModel.isInstallingUpdate ? "Updating…" : "Update to v\(update.version)") {
+                                viewModel.installAvailableUpdate()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(theme.signalMint)
+                            .controlSize(.small)
+                            .disabled(viewModel.isInstallingUpdate)
+                        } else {
+                            Button(viewModel.isCheckingForUpdates ? "Checking…" : "Check Now") {
+                                viewModel.checkForUpdates(userInitiated: true)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(viewModel.isCheckingForUpdates || viewModel.isInstallingUpdate)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(viewModel.isCheckingForUpdates)
 
                         LiquidGlassToggle(isOn: $viewModel.preferences.checkForUpdatesOnLaunch, theme: theme)
                     }

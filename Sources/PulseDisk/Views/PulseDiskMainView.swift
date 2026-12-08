@@ -263,17 +263,19 @@ struct PulseDiskMainView: View {
                 .foregroundColor(theme.secondaryText)
                 .lineLimit(1)
             Spacer()
-            Button("Download .dmg") {
-                NSWorkspace.shared.open(update.dmgDownloadURL ?? update.releaseURL)
+            Button(viewModel.isInstallingUpdate ? "Updating…" : viewModel.updateActionButtonTitle) {
+                viewModel.installAvailableUpdate()
             }
             .buttonStyle(.borderedProminent)
             .tint(theme.signalMint)
             .controlSize(.small)
+            .disabled(viewModel.isInstallingUpdate)
             Button("Notes") {
                 NSWorkspace.shared.open(update.releaseURL)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .disabled(viewModel.isInstallingUpdate)
             Button {
                 viewModel.dismissUpdateBanner()
             } label: {

@@ -2,6 +2,11 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-08
+
+### Added
+- **1-Click In-App Updater (SHA-256 Verified & 1-Line Reversible)**: Added a modular `AppUpdateInstallerStrategy` in `AppUpdateInstaller.swift` (`GitHubZipSelfUpdateInstaller` + reversible `ManualBrowserUpdateInstaller`) and a one-click **"Update to vX.Y.Z"** / **"Update & Relaunch"** button in Settings and the Update Banner. Downloads the GitHub Release `.zip`, verifies its `SHA-256` against `SHA256SUMS.txt` over HTTPS, unpacks via native `ditto`, atomically swaps `PulseDisk.app` with automatic rollback on failure, and relaunches cleanly (gracefully falling back to `.dmg` download if running from a read-only DMG or AppTranslocation).
+
 ## [1.0.2] - 2026-12-08
 
 ### Fixed

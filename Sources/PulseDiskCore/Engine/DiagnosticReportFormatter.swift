@@ -32,13 +32,28 @@ public enum DiagnosticReportFormatter {
         } else {
             lines.append("- **Thermal & Space Headroom**: Not mounted (\(StorageFormatter.bytes(snapshot.totalCapacityBytes)) physical capacity)")
         }
+        if let breakdown = snapshot.healthBreakdown, !breakdown.isEmpty {
+            lines.append("- **Health Score Breakdown**: " + breakdown.map { "\($0.label): \($0.deduction == 0 ? "0" : "-\($0.deduction)") pts (\($0.detail))" }.joined(separator: " | "))
+        }
+        if let dual = snapshot.dualSourceVerification, dual != .singleSource {
+            lines.append("- **Dual-Source Verification**: \(dual == .verified ? "Verified (Apple IOKit & smartctl agree)" : (snapshot.dualSourceMismatchDetail ?? "Mismatch"))")
+        }
         lines.append("")
-        lines.append("## SSD Lifespan Trajectory")
+        lines.append("## SSD Lifespan & TBW Expectations")
         if snapshot.percentageUsed == nil && snapshot.totalBytesWritten == nil {
             lines.append("- **Status**: S.M.A.R.T. wear and lifetime write counters are not exposed by this drive or USB bridge.")
         } else {
             lines.append("- **Headline**: \(projection.plainHeadline)")
-            lines.append("- **Effective Daily Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)) (\(projection.effectiveBasisLabel))")
+            lines.append("- **Expected Rated TBW**: \(StorageFormatter.bytes(projection.expectedTBWBytes, decimals: 0)) (\(projection.expectedTBWSourceLabel))")
+            lines.append("- **Remaining TBW Budget**: \(StorageFormatter.bytes(projection.remainingTBWBytes, decimals: 1)) (\(String(format: "%.1f%%", projection.tbwConsumedPercent)) consumed · ~\(StorageFormatter.years(projection.expectedRemainingYears)) remaining)")
+            if let imp = projection.impliedRatedTBWBytes {
+                lines.append("- **Drive-Implied Rated TBW**: \(StorageFormatter.bytes(imp, decimals: 1))\(projection.ratedEstimateIsRough ? " (rough estimate — under 5% wear)" : "")")
+            }
+            lines.append("- **Effective Daily Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: projection.effectiveBytesPerDay)) · \(projection.writeIntensity.rawValue)\(projection.dwpd.map { String(format: " · %.2f DWPD", $0) } ?? "") (\(projection.effectiveBasisLabel))")
+            if let dw = projection.totalDriveWrites {
+                let rwPart = projection.readToWriteRatio.map { String(format: " · %.1f:1 Read/Write ratio", $0) } ?? ""
+                lines.append("- **Lifetime Drive Write Cycles**: \(String(format: "%.1f×", dw)) capacity\(rwPart)")
+            }
             if let lifeBPD = projection.lifetimeBytesPerDay {
                 lines.append("- **Lifetime Average Write Rate**: \(StorageFormatter.gbPerDay(fromBytesPerDay: lifeBPD)) (\(projection.activeDaysSourceLabel))")
             }
@@ -49,7 +64,7 @@ public enum DiagnosticReportFormatter {
             if let ratedRem = projection.ratedRemainingYears {
                 lines.append("- **Time to 100% Rated Wear**: \(StorageFormatter.years(ratedRem))")
             }
-            lines.append("- **Time to 2 PB+ Real-World Endurance Horizon**: \(StorageFormatter.years(projection.enduranceCeilingRemainingYears))")
+            lines.append("- **Time to Real-World Endurance Ceiling**: \(StorageFormatter.years(projection.enduranceCeilingRemainingYears)) (\(StorageFormatter.bytes(projection.enduranceCeilingTBWBytes, decimals: 1)))")
         }
         lines.append("")
 

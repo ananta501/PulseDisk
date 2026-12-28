@@ -9,6 +9,20 @@ public enum WriteRateBasis: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
+public enum WriteIntensityLevel: String, Equatable, Sendable {
+    case light = "Light"
+    case normal = "Normal"
+    case heavy = "Heavy"
+
+    public var guidance: String {
+        switch self {
+        case .light: return "Very gentle on NAND flash (< 30 GB/day)."
+        case .normal: return "Typical daily Mac workload (30–100 GB/day)."
+        case .heavy: return "High write rate (> 100 GB/day) — check Activity & Swap."
+        }
+    }
+}
+
 public struct LifespanProjection: Equatable, Sendable {
     public let activeDays: Double
     public let activeDaysSourceLabel: String
@@ -31,9 +45,23 @@ public struct LifespanProjection: Equatable, Sendable {
     public let industryStandardTBWBytes: UInt64
     public let industryRemainingYears: Double
 
-    // Model C: Extended Real-World Endurance Horizon (~2 PB+ for 256 GB+)
+    // Model C: Extended Real-World Endurance Horizon
     public let enduranceCeilingTBWBytes: UInt64
     public let enduranceCeilingRemainingYears: Double
+
+    // TBW Expectation & Workload Metrics
+    public let knownSpecTBWBytes: UInt64?
+    public let knownSpecLabel: String?
+    public let expectedTBWBytes: UInt64
+    public let expectedTBWSourceLabel: String
+    public let remainingTBWBytes: UInt64
+    public let tbwConsumedPercent: Double
+    public let expectedRemainingYears: Double
+    public let estimatedExpectedEndDate: Date
+    public let totalDriveWrites: Double?
+    public let dwpd: Double?
+    public let readToWriteRatio: Double?
+    public let writeIntensity: WriteIntensityLevel
 
     public let annualProjectedWriteBytes: UInt64
     /// True when "% used" is too coarse (under 5%) for the rated estimate to be more than a rough guide.
@@ -57,6 +85,7 @@ public enum LifespanProjector {
         runtime: SystemRuntimeSummary? = nil,
         userOwnedDaysOverride: Double? = nil,
         customDailyWriteGBOverride: Double? = nil,
+        customRatedTBWOverrideTB: Double? = nil,
         now: Date = Date()
     ) -> LifespanProjection {
         // 1. How long this drive has been in use. Power-on hours exclude sleep, so poh/24 is a LOWER bound on age.
@@ -169,13 +198,48 @@ public enum LifespanProjector {
 
         let industryRemainingYears = max(0.0, industryTBW - alreadyWritten) / perYear
 
-        // 6. Real-world ceiling: drives usually outlast their rating. Never below the rating itself.
-        let ratedForCeiling = impliedTBW ?? industryTBW
-        let ceilingTBW = max(2_000.0 * 1_000_000_000_000.0, capTB * 4_000.0 * 1_000_000_000_000.0, ratedForCeiling * 1.5)
+        // 5b. Best-available Expected TBW Budget (Custom override -> Known Manufacturer Spec -> Reliable Drive-Implied -> Capacity TLC Class)
+        let knownSpec = KnownSSDTBWCatalog.lookup(model: snapshot.model, capacityBytes: snapshot.totalCapacityBytes)
+        let (expectedTBWDouble, expectedTBWSource): (Double, String) = {
+            if let customTB = customRatedTBWOverrideTB, customTB > 0 {
+                return (customTB * 1_000_000_000_000.0, "Custom rated TBW")
+            }
+            if let spec = knownSpec {
+                return (Double(spec.ratedTBWBytes), "\(spec.familyName) (\(spec.matchedCapacityLabel) spec)")
+            }
+            if let imp = impliedTBW, !isRough {
+                return (imp, "Drive-implied (\(snapshot.percentageUsed ?? 0)% wear)")
+            }
+            let capLabel = StorageFormatter.bytes(capBytes, decimals: 0)
+            return (industryTBW, "Typical \(capLabel) TLC class")
+        }()
+        let remainingTBWDouble = max(0.0, expectedTBWDouble - alreadyWritten)
+        let tbwConsumedPct = expectedTBWDouble > 0 ? min(999.0, (alreadyWritten / expectedTBWDouble) * 100.0) : 0.0
+        let expectedRemainingYears = remainingTBWDouble / perYear
+        let expectedEndDate = now.addingTimeInterval(min(expectedRemainingYears, 100.0) * daysPerYear * 86_400.0)
+
+        let totalDriveWrites: Double? = (snapshot.totalCapacityBytes > 0 && alreadyWritten > 0)
+            ? (alreadyWritten / Double(snapshot.totalCapacityBytes))
+            : nil
+        let dwpd: Double? = snapshot.totalCapacityBytes > 0
+            ? (effectiveBytesPerDay / Double(snapshot.totalCapacityBytes))
+            : nil
+        let readToWriteRatio: Double? = {
+            guard let r = snapshot.totalBytesRead, let w = snapshot.totalBytesWritten, r > 0, w > 0 else { return nil }
+            return Double(r) / Double(w)
+        }()
+        let gbPerDay = effectiveBytesPerDay / 1_000_000_000.0
+        let intensity: WriteIntensityLevel = gbPerDay < 30.0 ? .light : (gbPerDay < 100.0 ? .normal : .heavy)
+
+        // 6. Real-world ceiling: drives usually outlast their rating. Scales realistically by capacity & never below 1.5x rated.
+        let ratedForCeiling = max(impliedTBW ?? 0, expectedTBWDouble, industryTBW)
+        let ceilingTBW = max(industryTBW * 3.0, ratedForCeiling * 1.5)
         let ceilingRemainingYears = max(0.0, ceilingTBW - alreadyWritten) / perYear
 
         // 7. Plain summary
-        let primaryYears = ratedRemainingYears ?? industryRemainingYears
+        let primaryYears = (customRatedTBWOverrideTB != nil)
+            ? expectedRemainingYears
+            : (ratedRemainingYears ?? expectedRemainingYears)
         let pace = StorageFormatter.gbPerDay(fromBytesPerDay: effectiveBytesPerDay)
         let headline: String
         let explanation: String
@@ -209,6 +273,18 @@ public enum LifespanProjector {
             industryRemainingYears: industryRemainingYears,
             enduranceCeilingTBWBytes: u64(ceilingTBW),
             enduranceCeilingRemainingYears: ceilingRemainingYears,
+            knownSpecTBWBytes: knownSpec?.ratedTBWBytes,
+            knownSpecLabel: knownSpec.map { "\($0.familyName) (\($0.matchedCapacityLabel))" },
+            expectedTBWBytes: u64(expectedTBWDouble),
+            expectedTBWSourceLabel: expectedTBWSource,
+            remainingTBWBytes: u64(remainingTBWDouble),
+            tbwConsumedPercent: tbwConsumedPct,
+            expectedRemainingYears: expectedRemainingYears,
+            estimatedExpectedEndDate: expectedEndDate,
+            totalDriveWrites: totalDriveWrites,
+            dwpd: dwpd,
+            readToWriteRatio: readToWriteRatio,
+            writeIntensity: intensity,
             annualProjectedWriteBytes: annualWriteBytes,
             ratedEstimateIsRough: isRough,
             plainHeadline: headline,

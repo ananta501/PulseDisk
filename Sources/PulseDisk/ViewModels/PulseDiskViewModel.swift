@@ -39,7 +39,9 @@ final class PulseDiskViewModel: ObservableObject {
             if oldValue.useCustomOwnedDays != preferences.useCustomOwnedDays
                 || oldValue.customOwnedDays != preferences.customOwnedDays
                 || oldValue.useScenarioWriteOverride != preferences.useScenarioWriteOverride
-                || oldValue.scenarioWriteGBPerDay != preferences.scenarioWriteGBPerDay {
+                || oldValue.scenarioWriteGBPerDay != preferences.scenarioWriteGBPerDay
+                || oldValue.useCustomRatedTBW != preferences.useCustomRatedTBW
+                || oldValue.customRatedTBW != preferences.customRatedTBW {
                 invalidateProjectionCaches()
             }
             if !oldValue.enableHealthNotifications && preferences.enableHealthNotifications {
@@ -356,7 +358,8 @@ final class PulseDiskViewModel: ObservableObject {
                 historyForDisk: historyForSelectedDrive,
                 runtime: runtime,
                 userOwnedDaysOverride: preferences.useCustomOwnedDays ? preferences.customOwnedDays : nil,
-                customDailyWriteGBOverride: preferences.useScenarioWriteOverride ? preferences.scenarioWriteGBPerDay : nil
+                customDailyWriteGBOverride: preferences.useScenarioWriteOverride ? preferences.scenarioWriteGBPerDay : nil,
+                customRatedTBWOverrideTB: preferences.useCustomRatedTBW ? preferences.customRatedTBW : nil
             )
         } else {
             let fallback = DriveSnapshot(
@@ -856,6 +859,8 @@ final class PulseDiskViewModel: ObservableObject {
         preferences.customOwnedDays = 365.0
         preferences.useScenarioWriteOverride = false
         preferences.scenarioWriteGBPerDay = 50.0
+        preferences.useCustomRatedTBW = false
+        preferences.customRatedTBW = 600.0
         presentToast("Reset trajectory calibration to live hardware telemetry")
     }
 

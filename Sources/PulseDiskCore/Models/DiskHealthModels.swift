@@ -203,6 +203,35 @@ public struct SMARTIndicator: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Health Score Breakdown & Dual-Source Verification
+
+public struct HealthScoreBreakdownItem: Identifiable, Codable, Equatable, Sendable {
+    public var id: String
+    public var label: String
+    public var detail: String
+    public var deduction: Int
+    public var status: HealthTier
+
+    public init(id: String, label: String, detail: String, deduction: Int, status: HealthTier) {
+        self.id = id
+        self.label = label
+        self.detail = detail
+        self.deduction = max(0, deduction)
+        self.status = status
+    }
+}
+
+public enum DualSourceVerificationStatus: String, Codable, Equatable, Sendable {
+    case verified = "verified"
+    case singleSource = "single_source"
+    case mismatch = "mismatch"
+
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "single_source"
+        self = DualSourceVerificationStatus(rawValue: raw) ?? .singleSource
+    }
+}
+
 // MARK: - Diagnostic Finding (Actionable Health Guidance)
 
 public struct DiagnosticFinding: Identifiable, Codable, Equatable, Sendable {
@@ -287,9 +316,12 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
     public var ssdLifetimeLeftPercent: Int?
     public var lifetimeLevel: LifetimeLevel
     public var thermalAndSpaceRating: Int
+    public var dualSourceVerification: DualSourceVerificationStatus?
+    public var dualSourceMismatchDetail: String?
 
     public var indicators: [SMARTIndicator]
     public var findings: [DiagnosticFinding]
+    public var healthBreakdown: [HealthScoreBreakdownItem]?
 
     public init(
         id: UUID = UUID(),
@@ -340,8 +372,11 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
         ssdLifetimeLeftPercent: Int? = nil,
         lifetimeLevel: LifetimeLevel = .unknown,
         thermalAndSpaceRating: Int = 100,
+        dualSourceVerification: DualSourceVerificationStatus? = nil,
+        dualSourceMismatchDetail: String? = nil,
         indicators: [SMARTIndicator] = [],
-        findings: [DiagnosticFinding] = []
+        findings: [DiagnosticFinding] = [],
+        healthBreakdown: [HealthScoreBreakdownItem]? = nil
     ) {
         self.id = id
         self.diskIdentity = diskIdentity
@@ -391,8 +426,11 @@ public struct DriveSnapshot: Identifiable, Codable, Equatable, Sendable {
         self.ssdLifetimeLeftPercent = ssdLifetimeLeftPercent
         self.lifetimeLevel = lifetimeLevel
         self.thermalAndSpaceRating = thermalAndSpaceRating
+        self.dualSourceVerification = dualSourceVerification
+        self.dualSourceMismatchDetail = dualSourceMismatchDetail
         self.indicators = indicators
         self.findings = findings
+        self.healthBreakdown = healthBreakdown
     }
 
     public var usedCapacityBytes: UInt64 {

@@ -5,6 +5,7 @@ import SwiftUI
 private final class MainViewUIStateBox: ObservableObject {
     @Published var expandedSmartAttributeID: String? = nil
     @Published var isRightInspectorVisible: Bool = true
+    @Published var isHealthBreakdownExpanded: Bool = false
 }
 
 struct PulseDiskMainView: View {
@@ -402,6 +403,51 @@ struct PulseDiskMainView: View {
                             }
                         }
                         .padding(.vertical, 10)
+
+                        Divider().overlay(theme.hairline)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .center) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Rated TBW")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundColor(theme.primaryText)
+                                    Text("Use \(Int(viewModel.preferences.customRatedTBW)) TBW manufacturer spec")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(theme.secondaryText)
+                                }
+                                Spacer(minLength: 8)
+                                LiquidGlassToggle(isOn: $viewModel.preferences.useCustomRatedTBW, theme: theme)
+                            }
+                            if viewModel.preferences.useCustomRatedTBW {
+                                Slider(
+                                    value: Binding(
+                                        get: { viewModel.preferences.customRatedTBW },
+                                        set: { viewModel.preferences.customRatedTBW = ($0 / 50.0).rounded() * 50.0 }
+                                    ),
+                                    in: 150...4000
+                                )
+                                .tint(theme.signalMint)
+                            }
+                        }
+                        .padding(.vertical, 10)
+
+                        if viewModel.preferences.useCustomOwnedDays
+                            || viewModel.preferences.useScenarioWriteOverride
+                            || viewModel.preferences.useCustomRatedTBW {
+                            Divider().overlay(theme.hairline)
+                            Button {
+                                viewModel.resetTrajectoryCalibration()
+                            } label: {
+                                Text("Reset What-if Overrides")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundColor(theme.signalMint)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.vertical, 8)
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                        }
                     }
                     .padding(.horizontal, 12)
                     .liquidGlassCard(isDark: theme.isDark, cornerRadius: 11)
@@ -715,58 +761,129 @@ struct PulseDiskMainView: View {
                     .foregroundColor(theme.primaryText)
 
                 VStack(spacing: 0) {
-                    // Row 1: Health score (Liquid Glass Status Pill + Progress Bar + Score / 100)
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Health score")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(theme.primaryText)
-                            Text(drive.overallHealthTier == .ok ? "All S.M.A.R.T. checks passed" : drive.overallHealthTier.displayTitle)
-                                .font(.system(size: 11.5))
-                                .foregroundColor(theme.secondaryText)
-                        }
-                        Spacer()
-                        HStack(spacing: 10) {
-                            HStack(spacing: 5) {
-                                Circle().fill(tierColor).frame(width: 6, height: 6)
-                                Text(drive.overallHealthTier == .ok ? "Healthy" : drive.overallHealthTier.shortBadge)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(tierColor)
-                                    .lineLimit(1)
+                    // Row 1: Health score (Expandable Breakdown + Liquid Glass Status Pill + Progress Bar + Score / 100)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            guard hasSmartHealth, !(drive.healthBreakdown ?? []).isEmpty else { return }
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                uiState.isHealthBreakdownExpanded.toggle()
                             }
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 5) {
+                                        Text("Health score")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundColor(theme.primaryText)
+                                        if hasSmartHealth && !(drive.healthBreakdown ?? []).isEmpty {
+                                            Image(systemName: uiState.isHealthBreakdownExpanded ? "chevron.down" : "chevron.right")
+                                                .font(.system(size: 9.5, weight: .semibold))
+                                                .foregroundColor(theme.secondaryText.opacity(0.8))
+                                        }
+                                    }
+                                    let healthSub: String = {
+                                        if !hasSmartHealth { return drive.overallHealthTier.displayTitle }
+                                        if drive.overallHealthTier == .ok {
+                                            if let life = drive.ssdLifetimeLeftPercent {
+                                                return "No faults · \(life)% wear life left"
+                                            }
+                                            return "All S.M.A.R.T. checks passed"
+                                        }
+                                        return drive.overallHealthTier.displayTitle
+                                    }()
+                                    Text(healthSub)
+                                        .font(.system(size: 11.5))
+                                        .foregroundColor(theme.secondaryText)
+                                }
+                                Spacer()
+                                HStack(spacing: 10) {
+                                    HStack(spacing: 5) {
+                                        Circle().fill(tierColor).frame(width: 6, height: 6)
+                                        Text(drive.overallHealthTier == .ok ? "Healthy" : drive.overallHealthTier.shortBadge)
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundColor(tierColor)
+                                            .lineLimit(1)
+                                    }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .liquidGlass(isDark: theme.isDark, cornerRadius: 999)
 
-                            if hasSmartHealth {
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(theme.subtleTrackFill)
-                                        Capsule()
-                                            .fill(tierColor)
-                                            .frame(width: max(4, geo.size.width * CGFloat(max(0, min(100, drive.overallHealthRating))) / 100.0))
+                                    if hasSmartHealth {
+                                        GeometryReader { geo in
+                                            ZStack(alignment: .leading) {
+                                                Capsule().fill(theme.subtleTrackFill)
+                                                Capsule()
+                                                    .fill(tierColor)
+                                                    .frame(width: max(4, geo.size.width * CGFloat(max(0, min(100, drive.overallHealthRating))) / 100.0))
+                                            }
+                                        }
+                                        .frame(width: 64, height: 6)
+
+                                        Text("\(drive.overallHealthRating)/100")
+                                            .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                            .foregroundColor(theme.primaryText)
+                                            .monospacedDigit()
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .frame(minWidth: 52, alignment: .trailing)
+                                    } else {
+                                        Text("No S.M.A.R.T.")
+                                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                            .foregroundColor(theme.secondaryText)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                     }
                                 }
-                                .frame(width: 64, height: 6)
-
-                                Text("\(drive.overallHealthRating)/100")
-                                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(theme.primaryText)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .frame(minWidth: 52, alignment: .trailing)
-                            } else {
-                                Text("No S.M.A.R.T.")
-                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                    .foregroundColor(theme.secondaryText)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
                             }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
+                        .padding(.vertical, 11)
+
+                        if uiState.isHealthBreakdownExpanded, let items = drive.healthBreakdown, !items.isEmpty {
+                            VStack(spacing: 6) {
+                                ForEach(items) { item in
+                                    HStack(spacing: 8) {
+                                        Circle()
+                                            .fill(theme.tierColor(item.status))
+                                            .frame(width: 5.5, height: 5.5)
+                                        Text(item.label)
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .foregroundColor(theme.primaryText)
+                                        Text("· \(item.detail)")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(theme.secondaryText)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                        Spacer()
+                                        Text(item.deduction == 0 ? "0 pts" : "-\(item.deduction) pts")
+                                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                            .foregroundColor(item.deduction == 0 ? theme.emeraldOk : theme.tierColor(item.status))
+                                    }
+                                }
+                                if let dual = drive.dualSourceVerification, dual != .singleSource {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: dual == .verified ? "checkmark.seal" : "exclamationmark.triangle")
+                                            .font(.system(size: 10.5))
+                                            .foregroundColor(dual == .verified ? theme.emeraldOk : theme.amberWarn)
+                                        Text(dual == .verified
+                                             ? "Cross-verified: Apple IOKit NVMe & smartctl 7.5 readings agree"
+                                             : (drive.dualSourceMismatchDetail ?? "Dual-source reading discrepancy detected"))
+                                            .font(.system(size: 10.5))
+                                            .foregroundColor(theme.secondaryText)
+                                        Spacer()
+                                    }
+                                    .padding(.top, 2)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.subtleTrackFill))
+                            .padding(.bottom, 10)
                         }
                     }
-                    .padding(.vertical, 11)
 
                     Divider().overlay(theme.hairline)
 
@@ -777,7 +894,9 @@ struct PulseDiskMainView: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(theme.primaryText)
                             if let wearUsed = drive.percentageUsed {
-                                Text("\(drive.ssdLifetimeLeftPercent ?? max(0, 100 - wearUsed))% of rated endurance left")
+                                Text(wearUsed > 100
+                                     ? "\(wearUsed - 100)% past manufacturer rated TBW"
+                                     : "\(drive.ssdLifetimeLeftPercent ?? max(0, 100 - wearUsed))% of rated endurance left")
                                     .font(.system(size: 11.5))
                                     .foregroundColor(theme.secondaryText)
                             } else {
@@ -870,114 +989,9 @@ struct PulseDiskMainView: View {
                 .liquidGlassCard(isDark: theme.isDark, cornerRadius: 12)
             }
 
-            // LIFESPAN GROUPED CARD (Shown only when S.M.A.R.T. wear or lifetime writes are available)
+            // UNIFIED TBW & LIFESPAN CARD (Shown only when S.M.A.R.T. wear or lifetime writes are available)
             if drive.percentageUsed != nil || drive.totalBytesWritten != nil {
-                let primaryYears = proj.ratedRemainingYears ?? proj.industryRemainingYears
-                let cappedFrac = min(1.0, max(0.06, primaryYears / 20.0))
-                let wearOutText = primaryYears >= 50 ? "50+ yrs" : StorageFormatter.years(primaryYears)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Lifespan")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-
-                    VStack(spacing: 0) {
-                        // Timeline Block
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Spacer().frame(width: 96)
-                                Text("Typical Mac replacement")
-                                    .font(.system(size: 11, weight: .regular))
-                                    .italic()
-                                    .foregroundColor(theme.secondaryText)
-                                Spacer()
-                                Text("wear-out: \(wearOutText) ›")
-                                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(theme.signalMint)
-                            }
-
-                            GeometryReader { geo in
-                                let w = geo.size.width
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(theme.subtleTrackFill).frame(height: 8)
-                                    Capsule()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [theme.signalMint, theme.signalMint.opacity(0.55)],
-                                                startPoint: .leading,
-                                                endPoint: .trailing
-                                            )
-                                        )
-                                        .frame(width: max(10, w * CGFloat(cappedFrac)), height: 8)
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(theme.secondaryText.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                                        .background(RoundedRectangle(cornerRadius: 4).fill(theme.primaryText.opacity(0.05)))
-                                        .frame(width: max(48, w * 0.16), height: 20)
-                                        .offset(x: w * 0.25)
-                                    RoundedRectangle(cornerRadius: 1.5)
-                                        .fill(theme.primaryText)
-                                        .frame(width: 2.5, height: 18)
-                                }
-                            }
-                            .frame(height: 22)
-
-                            HStack {
-                                Text("Today")
-                                Spacer()
-                                Text("5 yrs")
-                                Spacer()
-                                Text("10 yrs")
-                                Spacer()
-                                Text("15 yrs")
-                                Spacer()
-                                Text("20 yrs")
-                            }
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
-                            .foregroundColor(theme.secondaryText)
-                        }
-                        .padding(.vertical, 14)
-
-                        Divider().overlay(theme.hairline)
-
-                        // Row: Rated wear-out
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Rated wear-out")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(theme.primaryText)
-                                Text("At \(paceStr)")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(theme.secondaryText)
-                            }
-                            Spacer()
-                            Text(wearOutText)
-                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                .foregroundColor(theme.signalMint)
-                        }
-                        .padding(.vertical, 11)
-
-                        Divider().overlay(theme.hairline)
-
-                        // Row: Real-world ceiling
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Real-world ceiling")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(theme.primaryText)
-                                Text("Before flash is truly worn out")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(theme.secondaryText)
-                            }
-                            Spacer()
-                            Text(StorageFormatter.years(proj.enduranceCeilingRemainingYears))
-                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                .foregroundColor(theme.primaryText)
-                        }
-                        .padding(.vertical, 11)
-                    }
-                    .padding(.horizontal, 16)
-                    .liquidGlassCard(isDark: theme.isDark, cornerRadius: 12)
-                }
+                tbwAndLifespanCard(drive: drive, proj: proj, paceStr: paceStr, theme: theme)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("S.M.A.R.T. Telemetry")
@@ -1012,6 +1026,278 @@ struct PulseDiskMainView: View {
             checksListCard(drive: drive, theme: theme)
         } else {
             emptyDriveCard(theme: theme)
+        }
+    }
+
+    private func tbwAndLifespanCard(
+        drive: DriveSnapshot,
+        proj: LifespanProjection,
+        paceStr: String,
+        theme: StudioTheme
+    ) -> some View {
+        let writtenBytes = drive.totalBytesWritten ?? drive.bootBytesWritten
+        let expectedTBWText = StorageFormatter.bytes(proj.expectedTBWBytes, decimals: 0)
+        let remainingTBWText = StorageFormatter.bytes(proj.remainingTBWBytes, decimals: 0)
+        let consumedFrac = min(1.0, max(0.015, proj.tbwConsumedPercent / 100.0))
+        let consumedPctText = proj.tbwConsumedPercent < 10
+            ? String(format: "%.1f%%", proj.tbwConsumedPercent)
+            : String(format: "%.0f%%", proj.tbwConsumedPercent)
+        let dwpdText = proj.dwpd.map { String(format: "%.2f DWPD", $0) } ?? "—"
+        let timelineYears = proj.expectedRemainingYears
+        let timelineFrac = min(1.0, max(0.06, timelineYears / 20.0))
+        let timelineLabel = timelineYears >= 50 ? "50+ yrs ›" : StorageFormatter.years(timelineYears)
+        let intensityColor: Color = {
+            switch proj.writeIntensity {
+            case .light: return theme.emeraldOk
+            case .normal: return theme.systemBlueAccent
+            case .heavy: return theme.amberWarn
+            }
+        }()
+        let showActivityShortcut = proj.writeIntensity == .heavy
+            || ((viewModel.runtime?.swapUsedBytes ?? 0) > 2_000_000_000)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("TBW & Lifespan")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(theme.primaryText)
+                if proj.ratedEstimateIsRough && !viewModel.preferences.useCustomRatedTBW {
+                    Text("Rough (<5% wear)")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(theme.secondaryText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(theme.subtleTrackFill))
+                }
+                Spacer()
+                Text(proj.expectedTBWSourceLabel)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(theme.secondaryText)
+            }
+
+            VStack(spacing: 0) {
+                // 1. Visual TBW Budget Bar
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(StorageFormatter.bytes(writtenBytes, decimals: 1)) written")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(theme.primaryText)
+                        Text("of \(expectedTBWText) expected")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(theme.secondaryText)
+                        Spacer()
+                        Text("\(consumedPctText) used")
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundColor(proj.tbwConsumedPercent >= 80 ? theme.amberWarn : theme.signalMint)
+                    }
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.subtleTrackFill)
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: proj.tbwConsumedPercent >= 80
+                                            ? [theme.amberWarn, theme.brandAccent]
+                                            : [theme.signalMint, theme.signalMint.opacity(0.65)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(6, geo.size.width * CGFloat(consumedFrac)))
+                        }
+                    }
+                    .frame(height: 7)
+
+                    HStack {
+                        Text("\(remainingTBWText) remaining before \(expectedTBWText) benchmark")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.secondaryText)
+                        Spacer()
+                        Text("~\(StorageFormatter.years(proj.expectedRemainingYears))")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundColor(theme.primaryText)
+                    }
+                }
+                .padding(.vertical, 12)
+
+                Divider().overlay(theme.hairline)
+
+                // 2. 20-Year Mac Replacement Lifespan Timeline (Aligned to Expected TBW Horizon)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Spacer().frame(width: 96)
+                        Text("Typical Mac replacement")
+                            .font(.system(size: 11, weight: .regular))
+                            .italic()
+                            .foregroundColor(theme.secondaryText)
+                        Spacer()
+                        Text("expected TBW: \(timelineLabel)")
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(theme.signalMint)
+                    }
+
+                    GeometryReader { geo in
+                        let w = geo.size.width
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.subtleTrackFill).frame(height: 8)
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [theme.signalMint, theme.signalMint.opacity(0.55)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(10, w * CGFloat(timelineFrac)), height: 8)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(theme.secondaryText.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                                .background(RoundedRectangle(cornerRadius: 4).fill(theme.primaryText.opacity(0.05)))
+                                .frame(width: max(48, w * 0.16), height: 20)
+                                .offset(x: w * 0.25)
+                            RoundedRectangle(cornerRadius: 1.5)
+                                .fill(theme.primaryText)
+                                .frame(width: 2.5, height: 18)
+                        }
+                    }
+                    .frame(height: 22)
+
+                    HStack {
+                        Text("Today")
+                        Spacer()
+                        Text("5 yrs")
+                        Spacer()
+                        Text("10 yrs")
+                        Spacer()
+                        Text("15 yrs")
+                        Spacer()
+                        Text("20 yrs")
+                    }
+                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    .foregroundColor(theme.secondaryText)
+                }
+                .padding(.vertical, 12)
+
+                Divider().overlay(theme.hairline)
+
+                // 3. Expected Rated TBW vs. Drive-Implied Horizon
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Expected rated TBW")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(theme.primaryText)
+                        if let imp = proj.impliedRatedTBWBytes, imp != proj.expectedTBWBytes {
+                            let impYearsText = proj.ratedRemainingYears.map { " (~\(StorageFormatter.years($0))\(proj.ratedEstimateIsRough ? ", rough" : ""))" } ?? ""
+                            Text("Drive-implied from \(drive.percentageUsed ?? 0)% wear: \(StorageFormatter.bytes(imp, decimals: 1))\(impYearsText)")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                        } else {
+                            Text(proj.expectedTBWSourceLabel)
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                    }
+                    Spacer()
+                    Text(expectedTBWText)
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.primaryText)
+                }
+                .padding(.vertical, 10)
+
+                Divider().overlay(theme.hairline)
+
+                // 4. Real-World Flash Ceiling
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Real-world flash ceiling")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(theme.primaryText)
+                        Text("Before flash is truly worn out · ~\(StorageFormatter.bytes(proj.enduranceCeilingTBWBytes, decimals: 1))")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(theme.secondaryText)
+                    }
+                    Spacer()
+                    Text(StorageFormatter.years(proj.enduranceCeilingRemainingYears))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.primaryText)
+                }
+                .padding(.vertical, 10)
+
+                Divider().overlay(theme.hairline)
+
+                // 5. Annual Write Pace, Intensity & DWPD
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("Write pace & intensity")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(theme.primaryText)
+                            Text(proj.writeIntensity.rawValue)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(intensityColor)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(intensityColor.opacity(theme.isDark ? 0.18 : 0.12)))
+                        }
+                        Text("\(paceStr) · \(dwpdText) · \(proj.writeIntensity.guidance)")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(theme.secondaryText)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("\(StorageFormatter.bytes(proj.annualProjectedWriteBytes, decimals: 1))/yr")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(theme.primaryText)
+                        if showActivityShortcut {
+                            Button {
+                                viewModel.activeSection = .activity
+                            } label: {
+                                Text("Inspect Writers ›")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(theme.signalMint)
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                        }
+                    }
+                }
+                .padding(.vertical, 10)
+
+                if proj.totalDriveWrites != nil || proj.readToWriteRatio != nil {
+                    Divider().overlay(theme.hairline)
+
+                    // 6. Total Drive Writes & Read/Write Ratio
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Drive write cycles & R/W ratio")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(theme.primaryText)
+                            Text("Full-capacity write cycles · reads cause virtually zero flash wear")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.secondaryText)
+                        }
+                        Spacer()
+                        HStack(spacing: 8) {
+                            if let dw = proj.totalDriveWrites {
+                                Text(String(format: "%.1f×", dw))
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(theme.primaryText)
+                            }
+                            if let rw = proj.readToWriteRatio {
+                                Text(String(format: "%.1f:1 R/W", rw))
+                                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                    .foregroundColor(theme.secondaryText)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(theme.subtleTrackFill))
+                            }
+                        }
+                    }
+                    .padding(.vertical, 10)
+                }
+            }
+            .padding(.horizontal, 16)
+            .liquidGlassCard(isDark: theme.isDark, cornerRadius: 12)
         }
     }
 

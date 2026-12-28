@@ -136,9 +136,27 @@ public enum MacSystemTelemetryCollector {
 
             let smartctlReport = smartctlReports[idx]
 
+            let iokitBytesRead: UInt64? = rec.smart_valid ? (rec.data_units_read * StorageFormatter.nvmeDataUnitBytes) : nil
+            let iokitBytesWritten: UInt64? = rec.smart_valid ? (rec.data_units_written * StorageFormatter.nvmeDataUnitBytes) : nil
+
+            let dualCheck: (status: DualSourceVerificationStatus, detail: String?) = {
+                guard rec.smart_valid, let report = smartctlReport else {
+                    return (.singleSource, nil)
+                }
+                return crossCheckDualSources(
+                    iokitPercentageUsed: Int(rec.percentage_used),
+                    iokitAvailableSpare: Int(rec.available_spare),
+                    iokitMediaErrors: rec.media_errors,
+                    iokitCriticalWarning: rec.critical_warning,
+                    iokitTemperatureCelsius: rec.temperature_celsius >= 0 ? Int(rec.temperature_celsius) : nil,
+                    iokitBytesWritten: iokitBytesWritten,
+                    smartctl: report
+                )
+            }()
+
             let source: CollectorSource
             if rec.smart_valid && smartctlReport != nil {
-                source = .dualVerified
+                source = dualCheck.status == .verified ? .dualVerified : .smartctlJSON
             } else if smartctlReport != nil {
                 source = .smartctlJSON
             } else if rec.smart_valid {
@@ -187,9 +205,6 @@ public enum MacSystemTelemetryCollector {
                 }
                 return .basicOSOnly
             }()
-
-            let iokitBytesRead: UInt64? = rec.smart_valid ? (rec.data_units_read * StorageFormatter.nvmeDataUnitBytes) : nil
-            let iokitBytesWritten: UInt64? = rec.smart_valid ? (rec.data_units_written * StorageFormatter.nvmeDataUnitBytes) : nil
 
             let identity = buildStableDiskIdentity(
                 model: model,
@@ -241,7 +256,9 @@ public enum MacSystemTelemetryCollector {
                 failingAttributes: smartctlReport.map { $0.failingAttributes.isEmpty ? nil : $0.failingAttributes } ?? nil,
                 freeSpaceKnown: volume != nil,
                 volumeCapacityBytes: volume?.total,
-                mountPath: volume?.path
+                mountPath: volume?.path,
+                dualSourceVerification: dualCheck.status,
+                dualSourceMismatchDetail: dualCheck.detail
             )
 
             DriveHealthEvaluator.evaluate(
@@ -253,6 +270,48 @@ public enum MacSystemTelemetryCollector {
         }
 
         return CollectedTelemetryBundle(drives: snapshots, topWriters: writers, runtime: runtime)
+    }
+
+    /// Actively cross-checks Apple IOKit NVMe SMART counters against `smartctl` JSON counters.
+    /// Allows minor live-tick drift (±3 °C temp, 2% or 10 GB bytes written) between the two reads.
+    public static func crossCheckDualSources(
+        iokitPercentageUsed: Int?,
+        iokitAvailableSpare: Int?,
+        iokitMediaErrors: UInt64?,
+        iokitCriticalWarning: UInt8?,
+        iokitTemperatureCelsius: Int?,
+        iokitBytesWritten: UInt64?,
+        smartctl: ParsedSmartctlReport
+    ) -> (status: DualSourceVerificationStatus, detail: String?) {
+        var diffs: [String] = []
+
+        if let a = iokitPercentageUsed, let b = smartctl.percentageUsed, abs(a - b) > 1 {
+            diffs.append("wear % (IOKit \(a)% vs smartctl \(b)%)")
+        }
+        if let a = iokitAvailableSpare, let b = smartctl.availableSpare, abs(a - b) > 1 {
+            diffs.append("spare % (IOKit \(a)% vs smartctl \(b)%)")
+        }
+        if let a = iokitMediaErrors, let b = smartctl.mediaErrors, a != b {
+            diffs.append("media errors (IOKit \(a) vs smartctl \(b))")
+        }
+        if let a = iokitCriticalWarning, let b = smartctl.criticalWarning, a != b {
+            diffs.append("critical warning (IOKit 0x\(String(format: "%02X", a)) vs smartctl 0x\(String(format: "%02X", b)))")
+        }
+        if let a = iokitTemperatureCelsius, let b = smartctl.temperatureCelsius, abs(a - b) > 4 {
+            diffs.append("temperature (IOKit \(a) °C vs smartctl \(b) °C)")
+        }
+        if let a = iokitBytesWritten, let b = smartctl.totalBytesWritten, a > 0 && b > 0 {
+            let delta = a > b ? (a - b) : (b - a)
+            let tol = max(UInt64(10_000_000_000), max(a, b) / 50) // 10 GB or 2%
+            if delta > tol {
+                diffs.append("TBW (IOKit \(StorageFormatter.bytes(a)) vs smartctl \(StorageFormatter.bytes(b)))")
+            }
+        }
+
+        if diffs.isEmpty {
+            return (.verified, nil)
+        }
+        return (.mismatch, "Discrepancy between Apple IOKit and smartctl: " + diffs.joined(separator: ", "))
     }
 
     /// Lightweight read-only temperature probe for a single physical BSD disk (e.g. end of a benchmark cycle).

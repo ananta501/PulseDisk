@@ -112,6 +112,8 @@ public struct AppPreferences: Codable, Equatable {
     public var customOwnedDays: Double = 365.0
     public var useScenarioWriteOverride: Bool = false
     public var scenarioWriteGBPerDay: Double = 50.0
+    public var useCustomRatedTBW: Bool = false
+    public var customRatedTBW: Double = 600.0
 
     public init() {}
 
@@ -129,6 +131,8 @@ public struct AppPreferences: Codable, Equatable {
         customOwnedDays = try c.decodeIfPresent(Double.self, forKey: .customOwnedDays) ?? 365.0
         useScenarioWriteOverride = try c.decodeIfPresent(Bool.self, forKey: .useScenarioWriteOverride) ?? false
         scenarioWriteGBPerDay = try c.decodeIfPresent(Double.self, forKey: .scenarioWriteGBPerDay) ?? 50.0
+        useCustomRatedTBW = try c.decodeIfPresent(Bool.self, forKey: .useCustomRatedTBW) ?? false
+        customRatedTBW = try c.decodeIfPresent(Double.self, forKey: .customRatedTBW) ?? 600.0
     }
 
     private static let defaultsKey = "com.local.pulsedisk.preferences.v3"

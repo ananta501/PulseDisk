@@ -2,6 +2,20 @@
 
 All notable changes to `PulseDisk` are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-28
+
+### Added
+- **Unified `TBW & Lifespan` Card**: Combines the TBW budget progress bar, aligned 20-year Mac replacement timeline, expected vs. drive-implied TBW, real-world flash ceiling, annual write projection (`TB/yr`), Drive Writes Per Day (`DWPD`), write intensity badge (`Light` / `Normal` / `Heavy`) with one-click Activity writers shortcut, total drive write cycles (`× capacity`), and Read/Write ratio (`R/W`) into one clean, non-redundant card.
+- **Built-In Known SSD TBW Reference Catalog (`KnownSSDTBWCatalog`)**: Offline lookup of published manufacturer TBW specs for popular NVMe/SATA drives (Samsung 990/980/970/870/T7/T9, WD_BLACK SN850X/SN770/SN580, Crucial T705/T500/P5 Plus/P3 Plus/MX500, SK hynix P41/P31, Solidigm P44 Pro, Kingston KC3000/FURY Renegade, Sabrent Rocket 4 Plus, Lexar NM790, Corsair MP600 PRO), with capacity-scaled TLC class fallback for Apple Silicon SSDs.
+- **Custom Rated TBW What-If Override**: Added a `Rated TBW` toggle & slider (`150–4,000 TBW`) plus a `Reset What-if Overrides` button in the right inspector.
+- **Expandable Health Score Breakdown**: Clicking the `Health score` row in Overview reveals the exact factor-by-factor point breakdown (`Critical Warnings`, `Flash Wear`, `Available Spare`, `Media Errors`, `Temperature`, `Free Space`, `Drive Self-Assessment`, and `Dual-Source Verification`).
+- **Self-Test Gates 15 & 16**: Added automated tests covering smooth health wear scoring, breakdown math invariance, `>100%` wear handling, dual-source cross-check (agree & mismatch), known SSD TBW catalog lookups, DWPD, R/W ratio, write intensity, custom TBW override, and Markdown report output.
+
+### Changed & Improved
+- **S.M.A.R.T. Health Scoring Accuracy**: Replaced the abrupt `79% → 80%` wear cliff with smooth gradual scoring across `50%–79%` wear (`99 → 90/100`), added explicit `>100%` wear formatting (`"X% past rated TBW"`), and clarified `"No faults · X% wear life left"` on healthy drives.
+- **Active Dual-Source Cross-Verification**: `MacSystemTelemetryCollector` now actively compares Apple IOKit NVMe SMART counters against `smartctl 7.5` JSON (tolerating minor live-tick drift) and flags any discrepancy transparently instead of blindly labeling both as verified.
+- **Honest Lifespan & Ceiling Estimates**: Surfaced the `"Rough estimate (<5% wear)"` badge in the Lifespan card when wear is below `5%`, scaled the real-world endurance ceiling realistically by drive capacity, and added Expected TBW & DWPD to the Top Bar Popover and Markdown Diagnostic Report.
+
 ## [1.0.3] - 2026-12-08
 
 ### Added

@@ -14,6 +14,7 @@ public enum DriveHealthEvaluator {
     ) {
         var indicators: [SMARTIndicator] = []
         var findings: [DiagnosticFinding] = []
+        var breakdown: [HealthScoreBreakdownItem] = []
         var worstTier: HealthTier = .ok
         var healthDeductions = 0
 
@@ -36,9 +37,10 @@ public enum DriveHealthEvaluator {
         //    0x02 (temperature) clears when the drive cools, so it is a warning, not a failure.
         if let cw = snapshot.criticalWarningBits {
             let status = criticalWarningSeverity(cw)
+            let cwDeduction = cw != 0 ? deduction(for: status) : 0
             if cw != 0 {
                 escalate(status)
-                healthDeductions += deduction(for: status)
+                healthDeductions += cwDeduction
                 findings.append(
                     DiagnosticFinding(
                         id: "nvme-critical-warning",
@@ -51,6 +53,15 @@ public enum DriveHealthEvaluator {
                     )
                 )
             }
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "critical_warning",
+                    label: "Critical Warnings",
+                    detail: cw == 0 ? "0x00 (Clear)" : String(format: "0x%02X Active", cw),
+                    deduction: cwDeduction,
+                    status: status
+                )
+            )
             indicators.append(
                 SMARTIndicator(
                     id: "critical_warning",
@@ -75,17 +86,23 @@ public enum DriveHealthEvaluator {
 
             let level: LifetimeLevel
             let indStatus: HealthTier
+            let wearDeduction: Int
             if used < 50 {
                 level = .good
                 indStatus = .ok
+                wearDeduction = 0
             } else if used < 80 {
                 level = .average
                 indStatus = .ok
+                // Smooth linear transition from -1 pt at 50% wear to -10 pts at 79% wear (no cliff at 80%).
+                wearDeduction = 1 + Int(((Double(used - 50) / 29.0) * 9.0).rounded())
+                healthDeductions += wearDeduction
             } else if used < 100 {
                 level = .low
                 indStatus = .warning
+                wearDeduction = 15
                 escalate(.warning)
-                healthDeductions += 15
+                healthDeductions += wearDeduction
                 findings.append(
                     DiagnosticFinding(
                         id: "ssd-high-wear",
@@ -98,8 +115,9 @@ public enum DriveHealthEvaluator {
             } else {
                 level = .bad
                 indStatus = .warning
+                wearDeduction = 28
                 escalate(.warning)
-                healthDeductions += 28
+                healthDeductions += wearDeduction
                 findings.append(
                     DiagnosticFinding(
                         id: "ssd-wear-100-plus",
@@ -112,6 +130,20 @@ public enum DriveHealthEvaluator {
             }
             snapshot.lifetimeLevel = level
 
+            let wearFormatted: String = used > 100
+                ? "\(used)% used (\(used - 100)% past rated TBW)"
+                : "\(used)% used (\(lifeLeft)% rated left)"
+
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "flash_wear",
+                    label: "Flash Wear",
+                    detail: used > 100 ? "\(used)% used (past rated TBW)" : "\(used)% used · \(lifeLeft)% life left",
+                    deduction: wearDeduction,
+                    status: indStatus
+                )
+            )
+
             let prevDelta: String? = {
                 guard let prevUsed = previousSnapshot?.percentageUsed, used != prevUsed else { return nil }
                 let diff = used - prevUsed
@@ -122,7 +154,7 @@ public enum DriveHealthEvaluator {
                 SMARTIndicator(
                     id: "percentage_used",
                     name: "Life Percentage Used",
-                    formattedValue: "\(used)% used (\(lifeLeft)% rated left)",
+                    formattedValue: wearFormatted,
                     rawNumericValue: UInt64(max(0, used)),
                     healthScore: max(5, lifeLeft),
                     status: indStatus,
@@ -143,9 +175,10 @@ public enum DriveHealthEvaluator {
         if let spare = snapshot.availableSparePercent {
             let threshold = snapshot.availableSpareThresholdPercent ?? 10
             let status = spareSeverity(spare: spare, threshold: threshold)
+            let spareDeduction = status != .ok ? deduction(for: status) : 0
             if status != .ok {
                 escalate(status)
-                healthDeductions += deduction(for: status)
+                healthDeductions += spareDeduction
                 let title: String
                 let action: String
                 switch status {
@@ -170,6 +203,16 @@ public enum DriveHealthEvaluator {
                 )
             }
 
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "available_spare",
+                    label: "Available Spare Blocks",
+                    detail: "\(spare)% left (threshold \(threshold)%)",
+                    deduction: spareDeduction,
+                    status: status
+                )
+            )
+
             indicators.append(
                 SMARTIndicator(
                     id: "available_spare",
@@ -192,12 +235,15 @@ public enum DriveHealthEvaluator {
         // 4. Media & Data Integrity Errors (Pre-Fail Critical)
         if let mediaErr = snapshot.mediaAndIntegrityErrors {
             let status: HealthTier
+            let mediaDeduction: Int
             if mediaErr == 0 {
                 status = .ok
+                mediaDeduction = 0
             } else if mediaErr < 10 {
                 status = .preFail
+                mediaDeduction = 35
                 escalate(.preFail)
-                healthDeductions += 35
+                healthDeductions += mediaDeduction
                 findings.append(
                     DiagnosticFinding(
                         id: "media-integrity-errors",
@@ -209,8 +255,9 @@ public enum DriveHealthEvaluator {
                 )
             } else {
                 status = .failed
+                mediaDeduction = 60
                 escalate(.failed)
-                healthDeductions += 60
+                healthDeductions += mediaDeduction
                 findings.append(
                     DiagnosticFinding(
                         id: "media-integrity-severe",
@@ -221,6 +268,15 @@ public enum DriveHealthEvaluator {
                     )
                 )
             }
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "media_errors",
+                    label: "Media & Integrity Errors",
+                    detail: mediaErr == 0 ? "0 uncorrectable errors" : "\(mediaErr) uncorrectable error(s)",
+                    deduction: mediaDeduction,
+                    status: status
+                )
+            )
 
             let delta: String? = {
                 guard let prev = previousSnapshot?.mediaAndIntegrityErrors, mediaErr > prev else { return nil }
@@ -311,9 +367,10 @@ public enum DriveHealthEvaluator {
         // 6. SATA Reallocated Sectors & Cable CRC Errors
         if let realloc = snapshot.reallocatedSectors {
             let status: HealthTier = realloc == 0 ? .ok : (realloc < 8 ? .preFail : .failed)
+            let reallocDed = realloc == 0 ? 0 : (realloc < 8 ? 30 : 55)
             if realloc > 0 {
                 escalate(status)
-                healthDeductions += (realloc < 8 ? 30 : 55)
+                healthDeductions += reallocDed
                 findings.append(
                     DiagnosticFinding(
                         id: "reallocated-sectors",
@@ -324,6 +381,15 @@ public enum DriveHealthEvaluator {
                     )
                 )
             }
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "reallocated_sectors",
+                    label: "Reallocated Sectors (#5)",
+                    detail: "\(realloc) remapped",
+                    deduction: reallocDed,
+                    status: status
+                )
+            )
             indicators.append(
                 SMARTIndicator(
                     id: "reallocated_sectors",
@@ -351,9 +417,10 @@ public enum DriveHealthEvaluator {
         for counter in sataCounters {
             guard let value = counter.value else { continue }
             let status: HealthTier = value == 0 ? .ok : (value < 10 ? .preFail : .failed)
+            let cDed = value > 0 ? deduction(for: status) : 0
             if value > 0 {
                 escalate(status)
-                healthDeductions += deduction(for: status)
+                healthDeductions += cDed
                 findings.append(
                     DiagnosticFinding(
                         id: counter.id,
@@ -364,6 +431,15 @@ public enum DriveHealthEvaluator {
                     )
                 )
             }
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: counter.id,
+                    label: counter.name,
+                    detail: "\(value)",
+                    deduction: cDed,
+                    status: status
+                )
+            )
             indicators.append(
                 SMARTIndicator(
                     id: counter.id,
@@ -380,8 +456,18 @@ public enum DriveHealthEvaluator {
         }
 
         if let failing = snapshot.failingAttributes, !failing.isEmpty {
+            let failDed = deduction(for: .failed)
             escalate(.failed)
-            healthDeductions += deduction(for: .failed)
+            healthDeductions += failDed
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "attribute_threshold_failed",
+                    label: "Threshold Failure",
+                    detail: failing.joined(separator: ", "),
+                    deduction: failDed,
+                    status: .failed
+                )
+            )
             findings.append(
                 DiagnosticFinding(
                     id: "attribute-threshold-failed",
@@ -396,6 +482,15 @@ public enum DriveHealthEvaluator {
         if let crc = snapshot.crcErrorCount, crc > 0 {
             escalate(.warning)
             healthDeductions += 8
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "udma_crc_errors",
+                    label: "Interface CRC Errors (#199)",
+                    detail: "\(crc) cable/bus error(s)",
+                    deduction: 8,
+                    status: .warning
+                )
+            )
             findings.append(
                 DiagnosticFinding(
                     id: "udma-crc-cable",
@@ -426,10 +521,12 @@ public enum DriveHealthEvaluator {
             // Heat slows a drive down (throttling) but is not itself a sign of failure: warning at most.
             let severeHeat = max(78, tempWarningCelsius + 10)
             let tempStatus: HealthTier = temp >= tempWarningCelsius ? .warning : .ok
+            let tempDed: Int
             if temp >= severeHeat {
                 escalate(.warning)
                 thermalSpaceScore -= 45
-                healthDeductions += 10
+                tempDed = 10
+                healthDeductions += tempDed
                 findings.append(
                     DiagnosticFinding(
                         id: "ssd-overheating",
@@ -442,7 +539,8 @@ public enum DriveHealthEvaluator {
             } else if temp >= tempWarningCelsius {
                 escalate(.warning)
                 thermalSpaceScore -= 22
-                healthDeductions += 5
+                tempDed = 5
+                healthDeductions += tempDed
                 findings.append(
                     DiagnosticFinding(
                         id: "ssd-warm",
@@ -452,7 +550,19 @@ public enum DriveHealthEvaluator {
                         actionStep: "Check ventilation during long exports or large copies."
                     )
                 )
+            } else {
+                tempDed = 0
             }
+
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "temperature",
+                    label: "Composite Temperature",
+                    detail: "\(temp) °C (safe below \(tempWarningCelsius) °C)",
+                    deduction: tempDed,
+                    status: tempStatus
+                )
+            )
 
             indicators.append(
                 SMARTIndicator(
@@ -518,21 +628,43 @@ public enum DriveHealthEvaluator {
 
         // 8. Free-Space Monitoring & Write Amplification Guard
         let freePct = snapshot.freeSpacePercent
-        if snapshot.hasKnownFreeSpace && freePct < freeSpaceWarningPercent {
-            // Low space speeds up wear but does not mean the hardware is failing: warning only.
-            let lowSeverity: HealthTier = .warning
-            escalate(lowSeverity)
-            thermalSpaceScore -= (freePct < 7.0 ? 35 : 18)
-            healthDeductions += (freePct < 7.0 ? 10 : 5)
-            findings.append(
-                DiagnosticFinding(
-                    id: "low-free-space",
-                    severity: lowSeverity,
-                    title: String(format: "Low Free Storage Headroom (%.1f%% Free — %@ Available)", freePct, StorageFormatter.bytes(snapshot.availableCapacityBytes)),
-                    detail: "When an SSD drops below 10–15% free space, APFS & NAND garbage collection must repeatedly shuffle partially full blocks (Write Amplification), accelerating SSD wear and slowing macOS swap.",
-                    actionStep: "Keep at least \(Int(freeSpaceWarningPercent))% (\(StorageFormatter.bytes(UInt64(Double(snapshot.volumeCapacityBytes ?? snapshot.totalCapacityBytes) * freeSpaceWarningPercent / 100.0)))) free to minimise write amplification."
+        if snapshot.hasKnownFreeSpace {
+            if freePct < freeSpaceWarningPercent {
+                // Low space speeds up wear but does not mean the hardware is failing: warning only.
+                let lowSeverity: HealthTier = .warning
+                let spaceDed = freePct < 7.0 ? 10 : 5
+                escalate(lowSeverity)
+                thermalSpaceScore -= (freePct < 7.0 ? 35 : 18)
+                healthDeductions += spaceDed
+                breakdown.append(
+                    HealthScoreBreakdownItem(
+                        id: "free_space",
+                        label: "Free Storage Headroom",
+                        detail: String(format: "%.1f%% free (below %.0f%% target)", freePct, freeSpaceWarningPercent),
+                        deduction: spaceDed,
+                        status: lowSeverity
+                    )
                 )
-            )
+                findings.append(
+                    DiagnosticFinding(
+                        id: "low-free-space",
+                        severity: lowSeverity,
+                        title: String(format: "Low Free Storage Headroom (%.1f%% Free — %@ Available)", freePct, StorageFormatter.bytes(snapshot.availableCapacityBytes)),
+                        detail: "When an SSD drops below 10–15% free space, APFS & NAND garbage collection must repeatedly shuffle partially full blocks (Write Amplification), accelerating SSD wear and slowing macOS swap.",
+                        actionStep: "Keep at least \(Int(freeSpaceWarningPercent))% (\(StorageFormatter.bytes(UInt64(Double(snapshot.volumeCapacityBytes ?? snapshot.totalCapacityBytes) * freeSpaceWarningPercent / 100.0)))) free to minimise write amplification."
+                    )
+                )
+            } else {
+                breakdown.append(
+                    HealthScoreBreakdownItem(
+                        id: "free_space",
+                        label: "Free Storage Headroom",
+                        detail: String(format: "%.1f%% free", freePct),
+                        deduction: 0,
+                        status: .ok
+                    )
+                )
+            }
         }
 
         // 9. Swap Memory Pressure Insight
@@ -580,9 +712,30 @@ public enum DriveHealthEvaluator {
             break
         }
 
+        if snapshot.dualSourceVerification == .mismatch, let mismatchDetail = snapshot.dualSourceMismatchDetail {
+            findings.append(
+                DiagnosticFinding(
+                    id: "dual-source-mismatch",
+                    severity: .ok,
+                    title: "Dual-source S.M.A.R.T. reading notice",
+                    detail: mismatchDetail,
+                    actionStep: "Refresh telemetry once; if persistent, check S.M.A.R.T. details for both readings."
+                )
+            )
+        }
+
         if snapshot.smartOverallPassed == false {
             escalate(.failed)
             healthDeductions += 70
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "smart_overall_passed",
+                    label: "Drive Self-Assessment",
+                    detail: "FAILED",
+                    deduction: 70,
+                    status: .failed
+                )
+            )
             if !findings.contains(where: { $0.severity == .failed }) {
                 findings.append(
                     DiagnosticFinding(
@@ -594,6 +747,16 @@ public enum DriveHealthEvaluator {
                     )
                 )
             }
+        } else if snapshot.smartOverallPassed == true {
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "smart_overall_passed",
+                    label: "Drive Self-Assessment",
+                    detail: "PASSED",
+                    deduction: 0,
+                    status: .ok
+                )
+            )
         }
 
         snapshot.overallHealthTier = worstTier
@@ -605,10 +768,24 @@ public enum DriveHealthEvaluator {
         case .preFail: tierCap = 59
         case .failed: tierCap = 29
         }
-        snapshot.overallHealthRating = max(0, min(tierCap, 100 - healthDeductions))
+        let uncappedScore = max(0, 100 - healthDeductions)
+        let finalScore = min(tierCap, uncappedScore)
+        if finalScore < uncappedScore {
+            breakdown.append(
+                HealthScoreBreakdownItem(
+                    id: "severity_ceiling",
+                    label: "Severity Ceiling (\(worstTier.shortBadge))",
+                    detail: "Score capped at \(tierCap)/100 while status is \(worstTier.displayTitle.lowercased())",
+                    deduction: uncappedScore - finalScore,
+                    status: worstTier
+                )
+            )
+        }
+        snapshot.overallHealthRating = finalScore
         snapshot.thermalAndSpaceRating = max(10, min(100, thermalSpaceScore))
         snapshot.indicators = indicators
         snapshot.findings = findings
+        snapshot.healthBreakdown = breakdown
     }
 
     /// Severity of an NVMe critical-warning bitmask (NVMe 1.4, Log Page 0x02 byte 0).

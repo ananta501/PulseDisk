@@ -129,7 +129,8 @@ struct TopBarPopoverWidgetView: View {
                 historyForDisk: viewModel.historySnapshots.filter { $0.diskIdentity == d.diskIdentity },
                 runtime: viewModel.runtime,
                 userOwnedDaysOverride: viewModel.preferences.useCustomOwnedDays ? viewModel.preferences.customOwnedDays : nil,
-                customDailyWriteGBOverride: viewModel.preferences.useScenarioWriteOverride ? viewModel.preferences.scenarioWriteGBPerDay : nil
+                customDailyWriteGBOverride: viewModel.preferences.useScenarioWriteOverride ? viewModel.preferences.scenarioWriteGBPerDay : nil,
+                customRatedTBWOverrideTB: viewModel.preferences.useCustomRatedTBW ? viewModel.preferences.customRatedTBW : nil
             )
         } ?? viewModel.primaryHardwareProjection
 
@@ -381,7 +382,8 @@ struct TopBarPopoverWidgetView: View {
 
                 VStack(spacing: 7) {
                     telemetryValueRow("Total Written (TBW)", value: drive.totalBytesWritten.map { StorageFormatter.bytes($0) } ?? (drive.bootBytesWritten > 0 ? StorageFormatter.bytes(drive.bootBytesWritten) : "N/A"), theme: theme)
-                    telemetryValueRow("Daily Write Pace", value: StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay), theme: theme)
+                    telemetryValueRow("Expected TBW Budget", value: "\(StorageFormatter.bytes(proj.expectedTBWBytes, decimals: 0)) (\(StorageFormatter.bytes(proj.remainingTBWBytes, decimals: 0)) left)", theme: theme)
+                    telemetryValueRow("Daily Pace · DWPD", value: "\(StorageFormatter.gbPerDay(fromBytesPerDay: proj.effectiveBytesPerDay))\(proj.dwpd.map { String(format: " · %.2f", $0) } ?? "")", theme: theme)
                     telemetryValueRow("100% Rated Horizon", value: StorageFormatter.years(primaryYrs), theme: theme)
                     telemetryValueRow("Extended Flash Ceiling", value: StorageFormatter.years(proj.enduranceCeilingRemainingYears), theme: theme)
                 }

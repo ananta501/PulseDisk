@@ -47,6 +47,8 @@ struct PulseDiskSelfTest {
         testLifespanAccuracy()
         testLiveVolumeMapping()
         testLiveSpeedBenchmarkIfRequested()
+        testHealthAccuracyAndDualSourceVerification()
+        testTBWExpectationsCatalogAndDWPD()
 
         print("\n==> Summary: \(passed) passed, \(failed) failed\(skipped > 0 ? ", \(skipped) skipped (hardware)" : "")")
         if failed > 0 {
@@ -663,5 +665,152 @@ struct PulseDiskSelfTest {
         } catch {
             expect(false, "Speed test ran: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: - Gate 15: S.M.A.R.T. Health Accuracy, Breakdown & Dual-Source Verification
+
+    private static func testHealthAccuracyAndDualSourceVerification() {
+        print("\n-- Gate 15: S.M.A.R.T. Health Accuracy, Breakdown & Dual-Source Verification --")
+
+        let w49 = evaluated { $0.percentageUsed = 49 }
+        let w50 = evaluated { $0.percentageUsed = 50 }
+        let w65 = evaluated { $0.percentageUsed = 65 }
+        let w79 = evaluated { $0.percentageUsed = 79 }
+        let w80 = evaluated { $0.percentageUsed = 80 }
+        let w105 = evaluated { $0.percentageUsed = 105 }
+
+        expect(w49.overallHealthRating == 100 && w49.overallHealthTier == .ok, "49% wear stays 100/100 OK")
+        expect(w50.overallHealthRating == 99 && w50.overallHealthTier == .ok, "50% wear begins smooth gradual scoring (99/100 OK)")
+        expect(w65.overallHealthRating < w50.overallHealthRating && w65.overallHealthRating > w79.overallHealthRating, "65% wear scores smoothly between 50% and 79% (got \(w65.overallHealthRating))")
+        expect(w79.overallHealthRating == 90 && w79.overallHealthTier == .ok, "79% wear reaches 90/100 smoothly right before 80% warning")
+        expect(w80.overallHealthRating == 85 && w80.overallHealthTier == .warning, "80% wear transitions cleanly to Warning (85/100)")
+        let pastRatedIndicator = w105.indicators.first { $0.id == "percentage_used" }
+        expect(w105.ssdLifetimeLeftPercent == 0 && (pastRatedIndicator?.formattedValue.contains("5% past rated TBW") == true),
+               "105% wear clamps life left to 0% and reports '5% past rated TBW'")
+
+        // Mathematical invariance: 100 - sum(breakdown deductions) == overallHealthRating across all tiers
+        let cases: [(String, DriveSnapshot)] = [
+            ("healthy", w49),
+            ("moderate-wear", w65),
+            ("warm-warning-capped", evaluated { $0.temperatureCelsius = 70 }),
+            ("prefail-capped", evaluated { $0.mediaAndIntegrityErrors = 2 }),
+            ("failed-capped", evaluated { $0.criticalWarningBits = 0x08 })
+        ]
+        for (label, snap) in cases {
+            let items = snap.healthBreakdown ?? []
+            let totalDed = items.reduce(0) { $0 + $1.deduction }
+            let computed = max(0, 100 - totalDed)
+            expect(!items.isEmpty && computed == snap.overallHealthRating,
+                   "Health breakdown sums exactly to rating for \(label) (100 - \(totalDed) = \(computed) == \(snap.overallHealthRating))")
+        }
+
+        // Dual-source verification (Apple IOKit vs smartctl)
+        let smartJSON = """
+        {
+          "device": { "name": "/dev/disk0", "type": "nvme", "protocol": "NVMe" },
+          "model_name": "APPLE SSD AP0512Z",
+          "serial_number": "SER",
+          "firmware_version": "873",
+          "user_capacity": { "bytes": 500000000000 },
+          "smart_status": { "passed": true },
+          "nvme_smart_health_information_log": {
+            "critical_warning": 0,
+            "temperature": 36,
+            "available_spare": 100,
+            "available_spare_threshold": 99,
+            "percentage_used": 2,
+            "data_units_written": 78125000,
+            "media_errors": 0
+          }
+        }
+        """
+        guard let smartReport = SmartctlOutputParser.parse(smartJSON) else {
+            expect(false, "Dual-source test JSON parsed")
+            return
+        }
+
+        let agree = MacSystemTelemetryCollector.crossCheckDualSources(
+            iokitPercentageUsed: 2,
+            iokitAvailableSpare: 100,
+            iokitMediaErrors: 0,
+            iokitCriticalWarning: 0,
+            iokitTemperatureCelsius: 38, // +2 °C live drift allowed
+            iokitBytesWritten: 40_002_000_000_000, // +2 GB live drift allowed
+            smartctl: smartReport
+        )
+        expect(agree.status == .verified && agree.detail == nil, "Dual-source cross-check verifies agreeing IOKit & smartctl readings (tolerating minor live drift)")
+
+        let disagree = MacSystemTelemetryCollector.crossCheckDualSources(
+            iokitPercentageUsed: 8,
+            iokitAvailableSpare: 100,
+            iokitMediaErrors: 3,
+            iokitCriticalWarning: 0,
+            iokitTemperatureCelsius: 36,
+            iokitBytesWritten: 40_000_000_000_000,
+            smartctl: smartReport
+        )
+        expect(disagree.status == .mismatch && (disagree.detail?.contains("wear %") == true) && (disagree.detail?.contains("media errors") == true),
+               "Dual-source cross-check flags diverging wear % or media errors transparently")
+    }
+
+    // MARK: - Gate 16: TBW Expectations, Catalog Lookup, DWPD & Custom TBW
+
+    private static func testTBWExpectationsCatalogAndDWPD() {
+        print("\n-- Gate 16: TBW Expectations, Catalog Lookup, DWPD & Custom TBW --")
+
+        let sam2TB = KnownSSDTBWCatalog.lookup(model: "Samsung SSD 990 PRO 2TB", capacityBytes: 2_000_398_934_016)
+        expect(sam2TB?.ratedTBWBytes == 1_200_000_000_000_000, "Catalog resolves Samsung 990 PRO 2 TB -> 1,200 TBW")
+
+        let wd1TB = KnownSSDTBWCatalog.lookup(model: "WD_BLACK SN850X 1000GB", capacityBytes: 1_000_204_886_016)
+        expect(wd1TB?.ratedTBWBytes == 600_000_000_000_000, "Catalog resolves WD_BLACK SN850X 1 TB -> 600 TBW")
+
+        let p3Plus2TB = KnownSSDTBWCatalog.lookup(model: "CT2000P3PSSD8 Crucial P3 Plus", capacityBytes: 2_000_398_934_016)
+        expect(p3Plus2TB?.ratedTBWBytes == 440_000_000_000_000, "Catalog resolves Crucial P3 Plus 2 TB (QLC) -> 440 TBW")
+
+        let kc1TB = KnownSSDTBWCatalog.lookup(model: "KINGSTON SKC3000S1024G KC3000", capacityBytes: 1_024_209_543_168)
+        expect(kc1TB?.ratedTBWBytes == 800_000_000_000_000, "Catalog resolves Kingston KC3000 1 TB -> 800 TBW")
+
+        let apple = KnownSSDTBWCatalog.lookup(model: "APPLE SSD AP0512Z", capacityBytes: 500_277_792_768)
+        expect(apple == nil, "Catalog intentionally returns nil for Apple SSDs (no official published TBW)")
+
+        let now = Date()
+        var mac500 = makeCalibrationDrive()
+        mac500.model = "APPLE SSD AP0512Z"
+        mac500.referenceDaysActive = 500.0
+        mac500.totalCapacityBytes = 500_000_000_000
+        mac500.percentageUsed = 1
+        mac500.totalBytesWritten = 40_000_000_000_000 // 40 TB -> 80 GB/day
+        mac500.totalBytesRead = 120_000_000_000_000   // 120 TB -> 3.0:1 R/W
+        mac500.capturedAt = now
+
+        let proj = LifespanProjector.project(snapshot: mac500, now: now)
+        expect(proj.expectedTBWBytes == 300_000_000_000_000, "500 GB Apple SSD (<5% rough wear) uses 300 TBW TLC class baseline")
+        expect(proj.remainingTBWBytes == 260_000_000_000_000, "Remaining TBW budget = 300 TB - 40 TB = 260 TB")
+        expect(approx(proj.tbwConsumedPercent, 13.33, 0.05), "TBW consumed = 40 / 300 = 13.3%")
+        expect(approx(proj.totalDriveWrites, 80.0, 0.01), "Total drive writes = 40 TB / 500 GB = 80.0x")
+        expect(approx(proj.dwpd, 0.16, 0.005), "DWPD = 80 GB/day / 500 GB = 0.16 DWPD")
+        expect(approx(proj.readToWriteRatio, 3.0, 0.01), "Read/Write ratio = 120 TB / 40 TB = 3.0:1")
+        expect(proj.writeIntensity == .normal, "80 GB/day classifies as Normal write intensity")
+
+        let lightProj = LifespanProjector.project(snapshot: mac500, customDailyWriteGBOverride: 20, now: now)
+        let heavyProj = LifespanProjector.project(snapshot: mac500, customDailyWriteGBOverride: 150, now: now)
+        expect(lightProj.writeIntensity == .light && heavyProj.writeIntensity == .heavy, "Write intensity classifies <30 GB/d as Light and >=100 GB/d as Heavy")
+
+        let customProj = LifespanProjector.project(snapshot: mac500, customRatedTBWOverrideTB: 600, now: now)
+        expect(customProj.expectedTBWBytes == 600_000_000_000_000 && customProj.remainingTBWBytes == 560_000_000_000_000,
+               "Custom Rated TBW override updates expected (600 TBW) & remaining (560 TBW) immediately")
+
+        var retail = mac500
+        retail.model = "Samsung SSD 990 PRO 2TB"
+        retail.totalCapacityBytes = 2_000_000_000_000
+        retail.totalBytesWritten = 120_000_000_000_000
+        retail.percentageUsed = 10
+        let retailProj = LifespanProjector.project(snapshot: retail, now: now)
+        expect(retailProj.expectedTBWBytes == 1_200_000_000_000_000 && retailProj.remainingTBWBytes == 1_080_000_000_000_000 && approx(retailProj.tbwConsumedPercent, 10.0, 0.05),
+               "Retail Samsung 990 PRO 2TB automatically uses 1,200 TBW spec (10% consumed, 1,080 TB left)")
+
+        let md = DiagnosticReportFormatter.makeMarkdownReport(snapshot: mac500, projection: proj, runtime: nil, topWriters: [])
+        expect(md.contains("Health Score Breakdown") && md.contains("Expected Rated TBW") && md.contains("Remaining TBW Budget") && md.contains("DWPD"),
+               "Exported Markdown report includes Health Score Breakdown, Expected TBW, Remaining Budget & DWPD")
     }
 }
